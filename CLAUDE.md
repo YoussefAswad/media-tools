@@ -231,6 +231,10 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
    id it skips rather than move a file Sonarr can't be told about. That is how an episode that
    landed before its offset was configured gets shifted: add the offset, re-run the file. The
    executor refuses an occupied destination — `Path.rename` would silently replace it.
+   It also removes the season folder a move emptied. The standalone watcher did that in its own
+   `cleanup.py`, which the orchestrator never called when it took over the move, so the module
+   was later deleted as dead code and every shifted season left an empty folder. Nothing else
+   cleans these up: Sonarr's `deleteEmptyFolders` is off.
 
 7. **GB vs GiB are different magnitudes, and both are stored as raw bytes.** `human_bytes(n, iec=)`
    formats decimal (÷1000, "GB") or binary (÷1024, "GiB"); `parse_bytes` matches the suffix. The

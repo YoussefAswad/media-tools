@@ -417,6 +417,52 @@ def test_seasonal_shift_refuses_to_overwrite_an_existing_destination(tmp_path, m
     assert src.read_bytes() == b"new"
     assert "import_file" not in calls
 
+
+def test_seasonal_shift_removes_the_season_folder_it_emptied(tmp_path, monkeypatch):
+    """Regression: the standalone watcher removed the emptied "Season 2"; the orchestrator took
+    over the move but not the cleanup, so every fully shifted season left an empty folder."""
+    services, show_dir, src, calls = _shift_setup(tmp_path, monkeypatch)
+
+    shift = _rerun(services, src)
+
+    assert shift.result == OK, shift.error
+    assert not (show_dir / "Season 2").exists()
+    assert (show_dir / "Season 1" / "MyShow - S01E28 - Title.mkv").read_bytes() == b"new"
+    assert calls["import_file"] == (42, 555)
+
+
+def test_seasonal_shift_keeps_a_season_folder_that_still_holds_files(tmp_path, monkeypatch):
+    """The next episode is often already imported and waiting its turn in the queue. Other empty
+    folders in the show are not this step's to remove."""
+    services, show_dir, src, _calls = _shift_setup(tmp_path, monkeypatch)
+    waiting = src.with_name("MyShow - S02E04 - Next.mkv")
+    waiting.write_bytes(b"next")
+    (show_dir / "Extras").mkdir()
+
+    shift = _rerun(services, src)
+
+    assert shift.result == OK, shift.error
+    assert waiting.read_bytes() == b"next"
+    assert (show_dir / "Extras").is_dir()
+
+
+def test_seasonal_shift_survives_a_folder_it_cannot_remove(tmp_path, monkeypatch):
+    """The file has already moved by then: failing here would skip the Sonarr re-import, and
+    Sonarr would mark the episode missing and grab it again."""
+    services, show_dir, src, calls = _shift_setup(tmp_path, monkeypatch)
+
+    def denied(self):
+        raise PermissionError(13, "denied", str(self))
+
+    monkeypatch.setattr("pathlib.Path.rmdir", denied)
+
+    shift = _rerun(services, src)
+
+    assert shift.result == OK, shift.error
+    assert (show_dir / "Season 1" / "MyShow - S01E28 - Title.mkv").exists()
+    assert calls["import_file"] == (42, 555)
+
+
 class _StubQbit:
     def __init__(self, torrent):
         self._t = torrent
