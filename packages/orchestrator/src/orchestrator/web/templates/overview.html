@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block nav_over %}active{% endblock %}
+{% block title %}Overview — Media Orchestrator{% endblock %}
+{% block content %}
+<div class="page-head" data-src="/ui/ov-state" data-interval="4000"><h1>Overview</h1></div>
+
+<div data-src="/ui/ov-attention" data-interval="15000" data-unit-aware></div>
+
+<div class="cols">
+  <div>
+    <section class="card">
+      <h2>Working on now</h2>
+      <div data-src="/ui/ov-now" data-interval="3000"><p class="muted">Loading…</p></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Recently processed</h2><a class="more" href="/jobs">All</a></div>
+      <div data-src="/ui/ov-recent" data-interval="10000"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <div class="card-head"><h2>Internet</h2><a class="more" href="/internet">Details</a></div>
+      <div data-src="/ui/ov-internet" data-interval="60000" data-unit-aware><p class="muted">Loading…</p></div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Server</h2><a class="more" href="/monitoring">Details</a></div>
+      <div data-src="/ui/ov-server" data-interval="30000"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -6,7 +6,7 @@
   <thead><tr>
     <th>Name</th><th>Type</th><th>Source</th>
     <th title="Which device's measured WAN usage these bytes come out of">Downloaded by</th>
-    <th title="Which quota these bytes count against. Blank follows the device's owner.">Counts toward</th>
+    <th title="Who these bytes count for. The default follows the device's owner.">Counts toward</th>
     <th>Down</th><th>Up</th><th>Total</th><th>Completed</th><th></th>
   </tr></thead>
   <tbody>
@@ -29,8 +29,8 @@
           <select name="device" onchange="this.form.submit()">
             <option value="" {{ 'selected' if not r.device else '' }}>
               {{ server_device or "server" }} (default)</option>
-            {% for d in devices %}<option value="{{ d }}" {{ 'selected' if r.device == d else '' }}>{{ d }}</option>{% endfor %}
-            {% if r.device and r.device not in devices %}<option value="{{ r.device }}" selected>{{ r.device }}</option>{% endif %}
+            {% for d in devices %}<option value="{{ d }}" {{ 'selected' if device_of[r.id] == d else '' }}>{{ d }}</option>{% endfor %}
+            {% if r.device and device_of[r.id] not in devices %}<option value="{{ r.device }}" selected>{{ r.device }}</option>{% endif %}
           </select>
           <input type="hidden" name="quota" value="{{ r.quota or '' }}">
           <noscript><button class="mini" type="submit">set</button></noscript>
@@ -40,8 +40,8 @@
         <form method="post" action="/quota/attribute/{{ r.id }}" class="assign">
           <input type="hidden" name="device" value="{{ r.device or '' }}">
           <select name="quota" onchange="this.form.submit()">
-            <option value="" {{ 'selected' if not r.quota else '' }}>the device's owner</option>
-            {% for q in quotas %}<option value="{{ q.key }}" {{ 'selected' if r.quota == q.key else '' }}>{{ q.label }}</option>{% endfor %}
+            <option value="">{{ default_owner[r.id] }} (default)</option>
+            {% for t in targets %}<option value="{{ t.key }}" {{ 'selected' if chosen[r.id] == t.key else '' }}>{{ t.name }}</option>{% endfor %}
           </select>
           <noscript><button class="mini" type="submit">set</button></noscript>
         </form>

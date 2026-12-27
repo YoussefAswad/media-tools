@@ -17,7 +17,7 @@ This module joins them:
   A device nobody owns counts to the shared pot, which is the right answer for the TV box and
   guest phones rather than a gap to be filled.
 * **A ledger row can override that for its own bytes.** A film pulled down on the server for
-  someone else in the house belongs to the shared pot, not to whoever's server it is.
+  someone else in the house counts for them, or for the shared pot, not for whoever's server it is.
 
 Everything here is pure — no database, no config file, no clock. It takes rows and returns
 numbers, in the same spirit as :func:`orchestrator.wan_usage.fold_identities` and
@@ -52,6 +52,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from orchestrator.config import QuotasConfig
+from orchestrator.devices import Directory
 from orchestrator.ledger import DownloadRow
 from orchestrator.wan_usage import DeviceUsage
 
@@ -61,7 +62,7 @@ WARN_PCT = 85.0
 
 @dataclass(frozen=True)
 class Reassignment:
-    """One ledger row counting somewhere other than its device's own quota."""
+    """One ledger row counting for someone other than its device's owner."""
 
     row_id: int
     name: str
@@ -69,6 +70,9 @@ class Reassignment:
     device: str
     from_quota: str
     to_quota: str
+    #: whose usage it leaves and joins; "" where that is a shared pot rather than a person.
+    from_person: str
+    to_person: str
     #: bytes actually moved, after the period clamp.
     moved: int
     #: bytes the row asked to move.
@@ -100,8 +104,10 @@ class PersonUsage:
     key: str
     label: str
     devices: tuple[DeviceUsage, ...] = ()
-    #: bytes this person's devices gave away to another quota (see :class:`Reassignment`).
+    #: bytes this person's devices gave away (see :class:`Reassignment`).
     moved_out: int = 0
+    #: bytes another device downloaded for them.
+    moved_in: int = 0
 
     @property
     def raw(self) -> int:
@@ -109,7 +115,7 @@ class PersonUsage:
 
     @property
     def used(self) -> int:
-        return self.raw - self.moved_out
+        return self.raw - self.moved_out + self.moved_in
 
 
 @dataclass(frozen=True)
@@ -127,11 +133,12 @@ class QuotaUsage:
     devices: tuple[DeviceUsage, ...] = ()
     #: the same devices grouped by who owns them, heaviest person first.
     #:
-    #: ``sum(p.used for p in people) + moved_in == used``. Bytes moved *out* belong to the person
-    #: whose device gave them away, so they are subtracted there; bytes moved *in* arrive from
-    #: another quota and belong to no person here, which is why they sit at the quota level and
-    #: are listed as reassignments rather than being credited to somebody arbitrarily.
+    #: ``sum(p.used for p in people) + pooled == used``. Everyone who counts here is listed, used
+    #: something or not.
     people: tuple[PersonUsage, ...] = ()
+    #: the part of ``moved_in`` marked for this quota itself rather than for a person in it. It is
+    #: kept apart instead of being credited to somebody arbitrarily.
+    pooled: int = 0
 
     @property
     def used(self) -> int:
@@ -198,6 +205,7 @@ def attribute(
     cfg: QuotasConfig,
     *,
     wan_first_day: str | None = None,
+    directory: Directory | None = None,
 ) -> Attribution:
     """Attribute a period's WAN usage to quotas.
 
@@ -205,8 +213,10 @@ def attribute(
     MACs — ownership is keyed to what a device is *called*, so a phone that rotated its address
     mid-period stays one owned device. ``rows`` are the ledger rows completing in the same
     window. ``wan_first_day`` is :meth:`orchestrator.wan_usage.WanUsage.first_day`; rows older
-    than it are counted in :attr:`Attribution.before_record` and move nothing.
+    than it are counted in :attr:`Attribution.before_record` and move nothing. ``directory`` says
+    whose each device is; without one, config is asked by name.
     """
+    who = directory or Directory({}, None, cfg.devices)
     buckets = cfg.resolved_quotas()
     raw: dict[str, int] = dict.fromkeys(buckets, 0)
     members: dict[str, list[DeviceUsage]] = {key: [] for key in buckets}
@@ -217,7 +227,8 @@ def attribute(
     household = 0
 
     for dev in devices:
-        key = cfg.quota_of_device(dev.host)
+        owner = who.owner(dev.host)
+        key = cfg.quota_of_person(owner)
         if key not in buckets:
             # Only reachable if default_quota was somehow not resolved; keep the bytes rather
             # than dropping them, since the household total must stay whole.
@@ -228,13 +239,15 @@ def attribute(
         raw[key] += dev.total
         members[key].append(dev)
         by_device[dev.host] = by_device.get(dev.host, 0) + dev.total
-        owner_of[dev.host] = cfg.devices.get(dev.host, "")
+        owner_of[dev.host] = owner
         household += dev.total
-        if dev.host not in cfg.devices:
+        if not owner:
             unassigned.append(dev)
 
     moved_in: dict[str, int] = dict.fromkeys(buckets, 0)
     moved_out: dict[str, int] = dict.fromkeys(buckets, 0)
+    #: (quota, person) -> bytes that arrived; person "" is the quota's own pot.
+    arrived: dict[tuple[str, str], int] = {}
     reassignments: list[Reassignment] = []
     unknown: list[str] = []
     dropped = 0
@@ -245,16 +258,20 @@ def attribute(
     # Oldest first, so which row gets clamped when a device is over-committed is deterministic
     # and explicable ("the last one that day did not fit"), not an artefact of row ordering.
     for row in sorted(rows, key=lambda r: (r.day, r.id)):
-        source = (row.device or cfg.server_device or "").strip()
-        if not source:
-            continue  # nothing says whose bytes these were; the device totals already hold them
-        from_quota = cfg.quota_of_device(source)
+        source = who.resolve((row.device or cfg.server_device or "").strip())
         target = (row.quota or "").strip()
-        if not target or target == from_quota:
-            continue  # counts where it already counts
-        if target not in buckets:
+        if not source or not target:
+            continue  # counts wherever the device's own traffic does
+        destination = cfg.destination(target)
+        if destination is None:
             unknown.append(target)
             continue  # a deleted quota is not a reason to invent one
+        to_quota, to_person = destination
+        owner = who.owner(source)
+        from_person = owner if owner in cfg.people else ""
+        from_quota = cfg.quota_of_person(owner)
+        if destination == (from_quota, from_person):
+            continue  # counts where it already counts
         if wan_first_day and row.day < wan_first_day:
             before_record += row.total_bytes
             continue
@@ -266,14 +283,17 @@ def attribute(
         dropped += requested - moved
         if moved:
             moved_out[from_quota] = moved_out.get(from_quota, 0) + moved
-            moved_in[target] = moved_in.get(target, 0) + moved
+            moved_in[to_quota] = moved_in.get(to_quota, 0) + moved
+            arrived[destination] = arrived.get(destination, 0) + moved
         reassignments.append(
             Reassignment(
                 row_id=row.id,
                 name=row.name,
                 device=source,
                 from_quota=from_quota,
-                to_quota=target,
+                to_quota=to_quota,
+                from_person=from_person,
+                to_person=to_person,
                 moved=moved,
                 requested=requested,
                 day=row.day,
@@ -293,7 +313,8 @@ def attribute(
                 moved_in=moved_in.get(key, 0),
                 moved_out=moved_out.get(key, 0),
                 devices=devices,
-                people=_group_by_person(devices, cfg, owner_of, given),
+                people=_group_by_person(key, devices, cfg, owner_of, given, arrived),
+                pooled=arrived.get((key, ""), 0),
             )
         )
     # Heaviest first, matching the By-device table; an empty quota still shows, because "Laura
@@ -312,38 +333,32 @@ def attribute(
 
 
 def _group_by_person(
+    quota: str,
     devices: Sequence[DeviceUsage],
     cfg: QuotasConfig,
     owner_of: Mapping[str, str],
     given: Mapping[str, int],
+    arrived: Mapping[tuple[str, str], int],
 ) -> tuple[PersonUsage, ...]:
     """Group a quota's devices by who owns them, heaviest person first.
 
     Unowned devices become one group with an empty key rather than being dropped, so the parts
     always add back up to the whole.
     """
-    groups: dict[str, list[DeviceUsage]] = {}
+    groups: dict[str, list[DeviceUsage]] = {key: [] for key in cfg.members_of(quota)}
     for dev in devices:
         groups.setdefault(owner_of.get(dev.host, ""), []).append(dev)
     people = [
         PersonUsage(
             key=key,
-            label=_person_label(cfg, key),
+            label=cfg.person_name(key),
             devices=tuple(group),
             moved_out=sum(given.get(d.host, 0) for d in group),
+            moved_in=arrived.get((quota, key), 0) if key else 0,
         )
         for key, group in groups.items()
     ]
     return tuple(sorted(people, key=lambda p: p.used, reverse=True))
-
-
-def _person_label(cfg: QuotasConfig, key: str) -> str:
-    if not key:
-        return "Unassigned devices"
-    person = cfg.people.get(key)
-    if person and person.label:
-        return person.label
-    return key.replace("-", " ").replace("_", " ").title()
 
 
 def _fallback_bucket():

@@ -316,6 +316,7 @@ class JobQueue:
         statuses: tuple[str, ...] | None = None,
         q: str | None = None,
         limit: int = 100,
+        oldest_first: bool = False,
     ) -> list[Job]:
         where: list[str] = []
         params: list = []
@@ -326,8 +327,9 @@ class JobQueue:
             where.append("(label LIKE ? OR payload LIKE ?)")
             params.extend([f"%{q}%", f"%{q}%"])
         clause = (" WHERE " + " AND ".join(where)) if where else ""
+        order = "ASC" if oldest_first else "DESC"
         rows = self.db.execute(
-            f"SELECT * FROM jobs{clause} ORDER BY created_at DESC LIMIT ?",
+            f"SELECT * FROM jobs{clause} ORDER BY created_at {order} LIMIT ?",
             (*params, limit),
         ).fetchall()
         return [Job.from_row(r) for r in rows]

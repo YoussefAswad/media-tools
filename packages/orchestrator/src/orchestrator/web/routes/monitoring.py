@@ -189,35 +189,6 @@ def ui_mon_containers(request: Request) -> HTMLResponse:
     return partial(request, "_mon_containers.html", ctx)
 
 
-@router.get(
-    "/ui/mon-containers-summary",
-    response_class=HTMLResponse,
-)
-def ui_mon_containers_summary(request: Request) -> HTMLResponse:
-    """Compact container widget for the overview: an up/total count plus any down/unhealthy names."""
-    services = services_of(request)
-    docker = services.snapshot("docker")
-    containers = docker.rows
-    up = total = 0
-    problems: list[dict] = []
-    if containers:
-        total = len(containers)
-        up = sum(1 for c in containers if c.up)
-        for c in containers:
-            if not c.up:
-                problems.append({"name": c.name, "tone": "fail", "label": c.state or "down"})
-            elif c.health == "unhealthy":
-                problems.append({"name": c.name, "tone": "warn", "label": "unhealthy"})
-    ctx = {
-        "enabled": services.source_enabled("docker"),
-        "status": docker.ok,
-        "up": up,
-        "total": total,
-        "problems": problems,
-    }
-    return partial(request, "_mon_containers_summary.html", ctx)
-
-
 @router.get("/ui/mon-wan", response_class=HTMLResponse)
 def ui_mon_wan(request: Request, units: str | None = None) -> HTMLResponse:
     """Live per-device WAN rates. Reads the worker's snapshot, never the router — this partial

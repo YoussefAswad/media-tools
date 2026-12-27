@@ -1,0 +1,17 @@
+{% if items %}
+<section class="card alert" aria-label="Needs attention">
+  <h2>{{ items|length }} thing{{ '' if items|length == 1 else 's' }} need{{ 's' if items|length == 1 else '' }} attention</h2>
+  <ul class="rows">
+    {% for i in items %}
+    <li>
+      <strong>{{ i.title }}</strong>
+      {% if i.text %}<p>{{ i.text }}</p>{% endif %}
+      <div class="btns">
+        {% if i.retry %}<form method="post" action="/jobs/{{ i.retry }}/retry"><button class="btn plain">Try again</button></form>{% endif %}
+        {% for href, text in i.links %}<a class="btn plain" href="{{ href }}">{{ text }}</a>{% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

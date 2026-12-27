@@ -9,7 +9,7 @@ alternative — that a write touches the target block and nothing else.
 from __future__ import annotations
 
 import yaml
-from mediacore.config import replace_mapping_block
+from mediacore.config import replace_mapping_block, update_mapping_entries
 
 BASE = """ntfy:
   url: https://ntfy.sh
@@ -75,3 +75,24 @@ def test_values_are_quoted_against_yamls_own_goals() -> None:
 def test_writing_twice_is_stable() -> None:
     once = replace_mapping_block(BASE, "quotas", "devices", {"A": "b"})
     assert replace_mapping_block(once, "quotas", "devices", {"A": "b"}) == once
+
+
+def test_entries_change_in_place_and_keep_their_notes() -> None:
+    text = (
+        "q:\n  people:\n    a: {}   # first\n    # about b\n    b:\n      quota: x\n"
+        "      # why x\n    c: {quota: y}\n  # after\n  other: 1\n"
+    )
+    old = {"a": {}, "b": {"quota": "x"}, "c": {"quota": "y"}}
+    out = update_mapping_entries(
+        text, "q", "people", old, {"a": {}, "b": {"quota": "z"}, "d": {"on": True}}
+    )
+    assert out == (
+        'q:\n  people:\n    a: {}   # first\n    # about b\n    "b": {quota: "z"}\n'
+        '      # why x\n    "d": {on: true}\n  # after\n  other: 1\n'
+    )
+
+
+def test_a_layout_it_cannot_follow_is_rewritten_whole() -> None:
+    for text in ("q:\n  people: {a: {}}\n", "q: {}\n", "", "q:\n  people:\n    # none yet\n"):
+        out = update_mapping_entries(text, "q", "people", {}, {"b": "c"})
+        assert out == replace_mapping_block(text, "q", "people", {"b": "c"})

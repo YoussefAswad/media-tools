@@ -1,0 +1,53 @@
+{% macro size(limit, unit) %}
+<label class="wide">Plan size
+  <span class="pair"><input name="limit" inputmode="decimal" value="{{ limit }}" placeholder="No limit">
+    <select name="limit_unit" aria-label="Unit">{% for u in units %}<option{{ ' selected' if u == unit }}>{{ u }}</option>{% endfor %}</select></span>
+</label>
+{% endmacro %}
+{% macro start(date, time) %}
+<label>Date<input name="start_date" type="date" value="{{ date }}" max="{{ today }}" required></label>
+<label>Time<input name="start_time" type="time" value="{{ time }}" required></label>
+<input type="hidden" name="tz" value="{{ tz }}">
+{% endmacro %}
+
+<p class="muted">Times are in {{ tz }}. Many providers write GB but count GiB. If the page and your provider drift about 7% apart, switch the unit of the plan size.</p>
+
+<details class="fold" id="renewed-now" data-key="renewed-now">
+  <summary>Renewed just now</summary>
+  <form method="post" action="/quota/renew" class="stack">
+    {{ size(limit, unit) }}
+    <label class="wide">Note<input name="note" placeholder="Optional"></label>
+    <button class="btn wide">Start a new period now</button>
+  </form>
+</details>
+<details class="fold" id="renewed-earlier" data-key="renewed-earlier">
+  <summary>Renewed earlier</summary>
+  <form method="post" action="/quota-periods/add" class="stack">
+    {{ start("", "00:00") }}
+    {{ size(limit, unit) }}
+    <label class="wide">Note<input name="note" placeholder="Optional"></label>
+    <p class="muted wide">The router's days change at {{ day_change }} here. A renewal between two changes is counted from the next one.</p>
+    <button class="btn wide">Save renewal</button>
+  </form>
+</details>
+
+{% if rows %}
+<ul class="rows">
+  {% for p in rows %}
+  <li>
+    <details data-key="period:{{ p.id }}">
+      <summary><div class="line"><span class="name">{{ p.label }}</span><span class="nowrap">{{ p.size }}</span></div>
+        {% if p.note %}<p class="muted">{{ p.note }}</p>{% endif %}</summary>
+      <form method="post" action="/quota-periods/{{ p.id }}/edit" class="stack">
+        {{ start(p.date, p.time) }}
+        {{ size(p.limit, p.unit) }}
+        <label class="wide">Note<input name="note" value="{{ p.note }}"></label>
+        <button class="btn wide">Save</button>
+      </form>
+      <form method="post" action="/quota-periods/{{ p.id }}/delete" onsubmit="return confirm('Delete this period?')">
+        <button class="btn plain danger">Delete period</button></form>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

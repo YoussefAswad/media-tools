@@ -1,0 +1,13 @@
+{% for j in jobs %}
+<div class="line"><a class="name" href="/jobs/{{ j.id }}">{{ j.label }}</a>
+  {% if j.progress is not none %}<span class="muted">{{ j.progress|round|int }}%</span>{% endif %}</div>
+{% if j.progress is not none %}
+<div class="meter" role="progressbar" aria-label="{{ j.label }}" aria-valuenow="{{ j.progress|round|int }}" aria-valuemin="0" aria-valuemax="100"><i class="busy" style="width: {{ j.progress }}%"></i></div>
+{% endif %}
+<p class="muted">{{ j.step }}{% if j.note %}, {{ j.note }}{% endif %}</p>
+{% else %}
+<p class="muted">{% if paused %}Processing is paused.{% elif waiting %}Nothing running right now.{% else %}Nothing to do. New downloads start here on their own.{% endif %}</p>
+{% endfor %}
+{% if waiting %}
+<p class="next">Next: <strong>{{ waiting[0] }}</strong>{% if waiting|length > 1 %}, then <strong>{{ waiting[1] }}</strong>{% endif %}{% if more > 0 %}, and {{ more }} more{% endif %}</p>
+{% endif %}

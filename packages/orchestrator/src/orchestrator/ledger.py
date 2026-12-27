@@ -89,7 +89,7 @@ class DownloadRow:
     edited: int
     #: which device pulled this down. None = the configured server device.
     device: str | None = None
-    #: which quota it counts against. None = whatever that device counts to.
+    #: the person or quota it counts against. None = whatever that device counts to.
     quota: str | None = None
 
     @property
@@ -485,6 +485,16 @@ class QuotaPeriods:
             "SELECT quota, alerted_pct FROM quota_alerts WHERE period_id=?", (period_id,)
         ).fetchall()
         return {r["quota"]: r["alerted_pct"] for r in rows}
+
+    def clear_quota_alert(self, quota: str) -> None:
+        """Forget what the current period already warned about, because the limit changed."""
+        with self._lock:
+            self.db.execute(
+                "DELETE FROM quota_alerts WHERE quota=? AND period_id="
+                "(SELECT id FROM quota_periods ORDER BY start_date DESC, id DESC LIMIT 1)",
+                (quota,),
+            )
+            self.db.commit()
 
     def set_quota_alerted(self, period_id: int, quota: str, pct: int) -> None:
         with self._lock:

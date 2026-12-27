@@ -11,6 +11,14 @@
 //
 // No external libraries, by design: the CSP forbids them and the whole UI is server-rendered.
 (function () {
+  // The server shows and reads times in this zone (web/localtime.py). Set before the first fetch.
+  try {
+    var _tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (_tz) {
+      document.cookie = "tz=" + encodeURIComponent(_tz) + ";path=/;max-age=31536000;samesite=lax";
+    }
+  } catch (e) { /* the server falls back to UTC, and its forms say so */ }
+
   var searchEl = document.getElementById("search");
   // default range comes from the server-marked active chip (e.g. "period" when one exists)
   var _rf = document.getElementById("range-filter");
@@ -26,7 +34,8 @@
   };
   // reflect the remembered unit choice on the toggle before the first fetch
   var _uf = document.getElementById("unit-filter");
-  if (_uf) {
+  // with nothing remembered, the server marks the unit the plan is written in
+  if (_uf && state.units) {
     _uf.querySelectorAll(".chip").forEach(function (c) {
       c.classList.toggle("active", (c.dataset.units || "") === state.units);
     });
@@ -74,10 +83,12 @@
   }
 
   function refresh(el) {
+    // a slow reply must not overwrite the answer to a later question
+    var seq = el._seq = (el._seq || 0) + 1;
     fetch(buildUrl(el), { headers: { "X-Requested-With": "poll" } })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (html) {
-        if (html === null || html === el._lastHtml) return;  // unchanged: don't touch the DOM
+        if (seq !== el._seq || html === null || html === el._lastHtml) return;  // unchanged: don't touch the DOM
         // preserve scroll across the swap: horizontal on the inner table (on mobile the table
         // itself is the overflow-x scroller), and vertical on a .scroll-y container (the
         // monitoring container list refreshes its HTML every poll, which would otherwise jump
@@ -89,7 +100,13 @@
         var vscroller = selfScrolls ? el : el.querySelector(".scroll-y");
         var sx = scroller ? scroller.scrollLeft : 0;
         var sy = vscroller ? vscroller.scrollTop : 0;
+        // sections the reader opened stay open, matched by data-key
+        var open = Array.prototype.map.call(
+          el.querySelectorAll("details[data-key][open]"), function (d) { return d.dataset.key; });
         el.innerHTML = html;
+        if (open.length) el.querySelectorAll("details[data-key]").forEach(function (d) {
+          if (open.indexOf(d.dataset.key) >= 0) d.open = true;
+        });
         el._lastHtml = html;
         if (el._onSwap) el._onSwap();  // let a panel re-apply state the swap just wiped
         if (sx) {
@@ -128,13 +145,27 @@
     return function () { next = Date.now() + interval; tick(); };
   }
 
+  // a timed refresh must not pull a field out from under someone filling it in
+  function inUse(el) {
+    var a = document.activeElement;
+    return el.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+  }
+
+  // nothing polls while the page is in the background, so catch up when it comes back
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    panels.forEach(function (el) {
+      if (el.dataset.interval !== "0" && !inUse(el)) refresh(el);
+    });
+  });
+
   panels.forEach(function (el) {
     refresh(el);
     var interval = parseInt(el.dataset.interval || "3000", 10);
     if (interval > 0) {
       var reset = attachCountdown(el, interval);
       setInterval(function () {
-        refresh(el);
+        if (!document.hidden && !inUse(el)) refresh(el);
         if (reset) reset();
       }, interval);
     }

@@ -10,7 +10,7 @@ Composes `mkvprune` (as a subprocess) and `mediacore` (as a library).
 ## Layout
 
 ```
-core            queue, ledger, wan_usage, quota, metrics, alerts, services, runner, titles
+core            queue, ledger, wan_usage, devices, quota, metrics, alerts, services, runner, titles
 steps/          the per-file pipeline, one class per step   (see CLAUDE.md)
 library/        index / estimate / scan / queued            — the Library tab's data
 quota.py        WAN usage -> per-person quotas (pure)       — the Quota tab's arithmetic
@@ -37,16 +37,19 @@ panel on its own interval and swaps its `innerHTML`, preserving scroll position.
 | `data-interval` | panel | poll milliseconds; `0` = fetch once, refresh only on demand |
 | `data-searchable` | panel | append `q` from the `#search` box |
 | `data-ranged` | panel | append `range`, or `start`/`end` from the date inputs |
-| `data-unit-aware` | panel | append `units` (the GB/GiB choice, remembered per browser) |
+| `data-unit-aware` | panel | append `units` (`si` or `iec`, remembered per browser; absent = the plan's own unit) |
 | `data-paged` | panel | append `page`; `[data-page]` children inside the panel set it |
 | `data-chip-filters` | panel | comma-separated `.filters` group ids — every non-empty `data-*` on each group's active chip becomes a query param |
+| `data-key` | a `<details>` in a panel | keeps it open across a swap |
 | `data-countdown-for` | a label | mirrors that panel's poll cycle as "refresh in Ns" |
 
 Adding a filter dimension therefore needs no JavaScript: add a `.filters` group with an id, give
 its chips `data-<name>="<value>"`, and name the group in the panel's `data-chip-filters`. The
 route receives `<name>` as a query parameter.
 
-Two things worth knowing:
+Things worth knowing:
+
+- **Timed refreshes stop while the page is hidden**, and skip a panel whose form field has focus.
 
 - **The panel with `data-interval="0"` is deliberate.** The Library table must not swap itself
   out from under a selection, so it refreshes only when asked.

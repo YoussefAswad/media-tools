@@ -250,6 +250,10 @@ class LibraryConfig(BaseModel):
 #: ``quotas:`` map declares it, so the minimal config — nothing at all — still resolves.
 DEFAULT_QUOTA = "household"
 
+#: Owner of a device the whole house uses, like the TV box. Counts to the default quota just as a
+#: device nobody owns does, but it is an answer rather than a question still open.
+SHARED = "shared"
+
 
 class QuotaBucket(BaseModel):
     """One quota: the bucket a person's traffic counts against.
@@ -300,11 +304,11 @@ class QuotasConfig(BaseModel):
 
     * ``quotas`` — the buckets, and what each is allowed.
     * ``people`` — who exists, and which bucket they count against.
-    * ``devices`` — which person a device belongs to, keyed by the device's *folded identity*
-      (its alias, else the hostname the router reported), never by MAC. The Android TV box already
-      reaches this router under three addresses; keying on identity means a newly randomised one
-      inherits the assignment instead of appearing as an unowned device, and matches how
-      :func:`orchestrator.wan_usage.fold_identities` groups the stored rows it is joined to.
+    * ``devices`` — which person a device belongs to, keyed by its address or by its name (an
+      alias, else what the router reported). The address wins, so an owner survives a rename; the
+      name covers a device that randomises its address, like the Android TV box, which reached
+      this router under three. ``shared`` is a device everyone uses, and an empty owner on an
+      address means nobody, whatever its name says. :mod:`orchestrator.devices` does the lookup.
 
     A device with no entry counts to :attr:`default_quota` — which is the answer for the TV box
     and the guest phones, not a gap to be filled.
@@ -331,7 +335,7 @@ class QuotasConfig(BaseModel):
     default_quota: str = DEFAULT_QUOTA
     quotas: dict[str, QuotaBucket] = Field(default_factory=dict)
     people: dict[str, Person] = Field(default_factory=dict)
-    #: folded device identity -> person key.
+    #: device address or name -> person key, ``shared``, or "" for nobody.
     devices: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -350,7 +354,7 @@ class QuotasConfig(BaseModel):
                     f"known quotas are: {', '.join(sorted(known))}"
                 )
         for device, person_key in self.devices.items():
-            if person_key not in self.people:
+            if person_key and person_key != SHARED and person_key not in self.people:
                 raise ValueError(
                     f"device {device!r} is owned by unknown person {person_key!r}; "
                     f"known people are: {', '.join(sorted(self.people)) or '(none)'}"
@@ -378,6 +382,32 @@ class QuotasConfig(BaseModel):
         """The quota a device's traffic counts against by default. Unowned -> the shared pot."""
         person_key = self.devices.get(identity)
         return self.quota_of_person(person_key) if person_key else self.default_quota
+
+    def members_of(self, quota_key: str) -> list[str]:
+        return [p for p in self.people if self.quota_of_person(p) == quota_key]
+
+    def destination(self, target: str) -> tuple[str, str] | None:
+        """Where a download marked for ``target`` counts, as ``(quota, person)``.
+
+        A person comes first, whether they have a quota to themselves or share one, so a film
+        fetched for someone who counts to the household is still theirs. ``person`` is empty for a
+        pot that belongs to nobody in particular. None when the target no longer exists.
+        """
+        if target in self.people:
+            return self.quota_of_person(target), target
+        bucket = self.resolved_quotas().get(target)
+        if bucket is None:
+            return None
+        members = self.members_of(target)
+        if not bucket.shared and len(members) == 1:
+            return target, members[0]
+        return target, ""
+
+    def person_name(self, key: str) -> str:
+        person = self.people.get(key)
+        if person is not None:
+            return person.label or key.replace("-", " ").replace("_", " ").title()
+        return "Shared devices" if key == SHARED else "Unassigned devices"
 
     def label_of(self, quota_key: str) -> str:
         bucket = self.resolved_quotas().get(quota_key)

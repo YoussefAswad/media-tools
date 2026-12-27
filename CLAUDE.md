@@ -149,6 +149,29 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `.filters` group named in the panel's `data-chip-filters`. Summary tiles go through
   `_summary.html`, which takes dicts (`value`, `label`, `tone`, `title`, `hide_when_zero`, …);
   don't fork it. `static/` is `poll.js` (the engine) + one file per page that needs more.
+- **Five tabs and Settings, phone first.** Overview, Activity (`/jobs`), Library, Internet,
+  System (`/monitoring`); the nav is one element that CSS moves to the bottom edge on phones.
+  Internet replaced the Bandwidth and Quota tabs (`/quota` redirects; `/downloads` is its history
+  page), and notes below that name those tabs mean it. `web/plan.py` computes every plan and
+  per-person figure for both the Overview and Internet. New UI is checked at 390 px and in both
+  themes: use the colour tokens, `--on-accent` for text on a coloured fill, and `--mark` /
+  `--mark-over` for bars.
+- **Times are stored in UTC and shown in the viewer's zone** (`web/localtime.py`), which the
+  browser sends as a `tz` cookie. Not the container's `TZ`: it is `EET`, which follows Greek
+  daylight saving and is an hour off Cairo for about four weeks each spring. A form carries the
+  zone it was drawn in, so what was typed means what its label said. Pages not yet redesigned
+  still show UTC.
+- **A device is its address first and its name second** (`orchestrator/devices.py`). Ownership in
+  `quotas.devices` is looked up by MAC, then by every name that MAC has *ever* reported, so a rename
+  or a spell as "Unknown" loses nobody and a random address still inherits by name. Names many
+  devices share ("iPhone") never join two addresses. Group and label usage through
+  `services.devices()`, never by `host`. `shared` is an owner; an empty owner on a MAC is nobody.
+- **People, limits and owners are edited on the Internet page and written to the config file**
+  (`web/routes/people.py`), entry by entry (`update_mapping_entries`) so hand-written comments
+  survive, and only if the whole file loads back as exactly what was meant. A download's `quota`
+  may name a person as well as a quota (`QuotasConfig.destination`); the person wins.
+- **A plan's unit is read off its byte count**: a whole number of GiB was entered in GiB
+  (`plan.is_gib`), and the page then defaults to GiB. The ISP here writes "GB" and counts GiB.
 - **Schema migrations go through one helper.** Each table module declares a module-level
   `_<TABLE>_ADDED` map of *columns added after its first release* (`{"progress": "REAL", ...}`)
   and calls `mediacore.db.add_columns(db, "<table>", _<TABLE>_ADDED)` right after its
@@ -697,7 +720,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       — the same reason `fold_identities` resolves identity at read time. That is also why the
       one-shot backfill only writes the games rule (`kind='game'` → `quotas.games_device`,
       11 rows / 59.02 GB here) and leaves the other 27 rows alone. Ownership in
-      `quotas.devices` is likewise keyed to the **folded identity**, never a MAC: the TV box
+      `quotas.devices` was keyed to the name only, which lost owners on a rename: see Conventions. The TV box
       already reaches this router under three.
     - **Attribution goes through `Ledger.set_attribution`, not `update`.** `update` marks a row
       `edited`, which permanently stops qBittorrent refreshing it. Attribution says *whose* bytes
@@ -707,11 +730,12 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       unbounded, so it shows share-of-household in a neutral hue and raises no alert. A green bar
       would imply a limit it is comfortably inside; an alert would page about a pot whose size
       nobody has decided.
-    - **The Quota tab writes config, so it writes exactly one block.** `quotas.devices` is
-      rewritten by `mediacore.config.replace_mapping_block`; dumping the validated model would
+    - **The Internet page writes config, so it writes only its own entries.** A map under `quotas` is
+      edited by `update_mapping_entries`, or rewritten whole by `replace_mapping_block` when its
+      layout cannot be followed; dumping the validated model would
       resolve every `${VAR}` into the file and flatten every comment, which is what
-      `config_schema.py` already refuses to let the UI do. Comments *inside* that one block are
-      the whole cost. `QuotasConfig` sets `validate_assignment=True` so setting a field on an
+      `config_schema.py` already refuses to let the UI do. Comments *inside* a block
+      are lost only in the second case. `QuotasConfig` sets `validate_assignment=True` so setting a field on an
       already-built config really rebuilds the models under it — the `status_granularity` trap
       from pitfall 22, closed at the model this time.
     - **A period's `end` is an exclusive instant, and `wan_usage` stores days.** Truncating the

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block nav_net %}active{% endblock %}
+{% block title %}Internet — Media Orchestrator{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Internet</h1><p>Every device at home, measured at the router</p></div></div>
+
+{% if error %}<section class="card alert" role="alert"><strong>{{ error }}</strong></section>{% endif %}
+{% if not wan_on %}
+<section class="card"><p class="muted">The router is not being read, so usage is not measured. Turn on <code>monitoring.router</code> in <a href="/config">Settings</a>.</p></section>
+{% endif %}
+
+<div class="toolbar">
+  <div class="filters" id="period-filter" role="group" aria-label="Period">
+    <button data-period="current" class="chip active">This period</button>
+    {% if has_previous %}<button data-period="previous" class="chip">Previous</button>{% endif %}
+    <button data-period="all" class="chip">All time</button>
+  </div>
+  <div class="filters" id="unit-filter" role="group" aria-label="Units">
+    <button data-units="si" class="chip {{ '' if default_iec else 'active' }}">GB</button>
+    <button data-units="iec" class="chip {{ 'active' if default_iec else '' }}">GiB</button>
+  </div>
+</div>
+
+<div class="cols">
+  <div>
+    <div data-src="/ui/net-total" data-interval="60000" data-unit-aware data-chip-filters="period-filter">
+      <section class="card"><p class="muted">Loading…</p></section></div>
+    <section class="card" id="who">
+      <h2>Who used it</h2>
+      <div data-src="/ui/net-people" data-interval="60000" data-unit-aware data-chip-filters="period-filter"><p class="muted">Loading…</p></div>
+    </section>
+    <section class="card" id="people">
+      <h2>People and limits</h2>
+      <div data-src="/ui/net-setup" data-interval="0"><p class="muted">Loading…</p></div>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <div class="card-head"><h2>Downloads</h2><a class="more" href="/downloads">All and history</a></div>
+      <div data-src="/ui/net-downloads" data-interval="60000" data-unit-aware data-chip-filters="period-filter"><p class="muted">Loading…</p></div>
+    </section>
+    <section class="card" id="plan">
+      <h2>Plan and renewals</h2>
+      <div data-src="/ui/net-periods" data-interval="0"><p class="muted">Loading…</p></div>
+    </section>
+    {% if wan_on %}
+    <section class="card">
+      <h2>Router</h2>
+      <p class="muted">The router allows one sign-in at a time. Pause reading it when you need its own settings page.</p>
+      <div data-src="/ui/wan-pause" data-interval="30000"></div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/internet.js"></script>{% endblock %}

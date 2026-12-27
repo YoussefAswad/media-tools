@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import secrets
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
@@ -31,7 +32,15 @@ def _bytes_filter(ctx: dict, value: object) -> str:
     return human_bytes(value, iec=bool(ctx.get("iec")))  # type: ignore[arg-type]
 
 
+
+@pass_context
+def _size_filter(ctx: dict, value: object) -> str:
+    """`{{ x|size }}`: like ``bytes``, but a whole number reads as one ("400 GiB")."""
+    return _bytes_filter(ctx, value).replace(".00 ", " ")
+
+
 TEMPLATES.env.filters["bytes"] = _bytes_filter
+TEMPLATES.env.filters["size"] = _size_filter
 TEMPLATES.env.filters["icon"] = kind_icon
 
 _basic = HTTPBasic(auto_error=False)
@@ -57,8 +66,19 @@ def page(
     return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
 
 
+#: pages whose buttons post to a route another page shares.
+_RETURN_TO = {"/", "/jobs", "/internet", "/downloads"}
+
+
+def back(request: Request, default: str) -> RedirectResponse:
+    """Redirect to the page the button was on. Only a known path is ever taken from the
+    referer, so a crafted one cannot send the browser anywhere else."""
+    path = urlsplit(request.headers.get("referer") or "").path
+    return RedirectResponse(path if path in _RETURN_TO else default, status_code=303)
+
+
 def use_iec(units: str | None) -> bool:
-    """The Downloads unit toggle sends ``units=iec`` for the GiB/MiB (IEC) suffix form."""
+    """The unit toggle sends ``units=iec`` for the GiB/MiB (IEC) suffix form."""
     return (units or "").lower() in ("iec", "binary", "gib")
 
 

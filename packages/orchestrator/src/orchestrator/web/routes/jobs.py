@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from orchestrator.queue import CANCELED, DEAD, FAILED, PROCESSING, QUEUED
-from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
 from orchestrator.web.presenters import app_filter, decorate
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
@@ -34,9 +34,7 @@ def ui_summary(request: Request) -> HTMLResponse:
 
 
 @router.get("/ui/worker", response_class=HTMLResponse)
-def ui_worker(request: Request, readonly: bool = False) -> HTMLResponse:
-    """Worker status. ``readonly`` (used by the overview) hides the pause/resume controls, which
-    live on the Jobs tab."""
+def ui_worker(request: Request) -> HTMLResponse:
     q = services_of(request).queue
     paused = q.is_paused()
     counts = q.counts()
@@ -44,20 +42,20 @@ def ui_worker(request: Request, readonly: bool = False) -> HTMLResponse:
     return partial(
         request,
         "_worker.html",
-        {"paused": paused, "active": active, "safe": paused and active == 0, "readonly": readonly},
+        {"paused": paused, "active": active, "safe": paused and active == 0},
     )
 
 
 @router.post("/worker/pause")
 def worker_pause(request: Request) -> Response:
     services_of(request).queue.pause()
-    return RedirectResponse("/jobs", status_code=303)
+    return back(request, "/jobs")
 
 
 @router.post("/worker/resume")
 def worker_resume(request: Request) -> Response:
     services_of(request).queue.resume()
-    return RedirectResponse("/jobs", status_code=303)
+    return back(request, "/jobs")
 
 
 @router.post("/jobs/retry-dead")
@@ -113,7 +111,7 @@ def job_detail(request: Request, job_id: str) -> HTMLResponse:
 @router.post("/jobs/{job_id}/retry")
 def job_retry(request: Request, job_id: str) -> Response:
     services_of(request).queue.retry(job_id)
-    return RedirectResponse("/jobs", status_code=303)
+    return back(request, "/jobs")
 
 
 @router.post("/jobs/{job_id}/cancel")
