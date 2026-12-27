@@ -1,11 +1,21 @@
-{% include "_summary.html" %}
-{% if scanning %}
-{# spans the whole tile grid: the scan is the page's headline while it runs #}
-<div class="scan-live">
-  <div class="jobbar"><div class="jobbar-fill" style="width: {{ (scan.progress or 0)|round|int }}%"></div></div>
-  <div class="jobbar-note">
-    {{ scan.progress_note or ("waiting for the worker" if scan.status == "queued" else "starting…") }}
-    · <a href="/jobs/{{ scan.id }}">job detail</a>
-  </div>
-</div>
+{% if running %}
+<h2>Scanning the library</h2>
+{% include "_running.html" %}
+{% elif not c.total %}
+<h2>No files looked at yet</h2>
+<p class="muted">{{ "The first scan is waiting its turn." if scan_waiting else "Scan the library to see what could be cleaned up." }}</p>
+{% elif c.needs %}
+<h2>{{ c.needs }} of {{ c.total }} files could be cleaned up</h2>
+<dl class="facts">
+  {% if c.subs %}<div><dt>Subtitles to remove</dt><dd>{{ c.subs }} files</dd></div>{% endif %}
+  {% if c.audio %}<div><dt>Audio to convert</dt><dd>{{ c.audio }} files</dd></div>{% endif %}
+  {% if c.audiodrop %}<div><dt>Audio to remove</dt><dd>{{ c.audiodrop }} files</dd></div>{% endif %}
+  {% if change %}<div><dt>All of it together</dt><dd>{{ change }}</dd></div>{% endif %}
+  {% if c.queued %}<div><dt>Waiting in <a href="/jobs">Activity</a></dt><dd>{{ c.queued }}</dd></div>{% endif %}
+</dl>
+{% else %}
+<h2>All {{ c.total }} files are fine</h2>
+<p class="muted">Nothing in the library needs cleaning up.</p>
 {% endif %}
+{% if c.errors %}<p class="bad">{{ c.errors }} could not be read. Choose "Could not be read" below to see them.</p>{% endif %}
+{% if last_scan %}<p class="muted note">Last checked {{ last_scan }}{% if scan_waiting %}. The next scan is waiting its turn{% endif %}.</p>{% endif %}

@@ -1,34 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Config — Media Orchestrator{% endblock %}
+{% block title %}Settings — Media Orchestrator{% endblock %}
 {% block nav_cfg %}active{% endblock %}
 {% block content %}
+<div class="page-head"><div><h1>Settings</h1>
+  <p>People, limits and plan renewals are on the <a href="/internet#people">Internet</a> page</p></div></div>
+
+{% if error %}<section class="card alert" role="alert"><h2>Not saved</h2><p>There is a mistake in the file, so the old settings are still in use.</p><pre class="err">{{ error }}</pre></section>{% endif %}
+{% if saved %}<section class="card" role="status"><strong class="ok-toast">Saved, and in use now.</strong></section>{% endif %}
+
 <section class="card">
-  <h2>Configuration</h2>
-  <p class="muted">Edit <code>config.yaml</code>. Secrets should be <code>${ENV_VAR}</code> references —
-     they are expanded at load time and never stored resolved. Saving validates against the schema
-     and hot-reloads on success.</p>
-  {% if error %}<pre class="err">{{ error }}</pre>{% endif %}
-  {% if saved %}<p class="ok-toast">✓ Saved and reloaded.</p>{% endif %}
+  <h2>Settings file</h2>
+  <p class="muted">Everything else is set here, in <code>config.yaml</code>. It is checked before it is saved. Keep passwords and keys as <code>${NAME}</code>: the real values are read from the server and never written here.</p>
   <form method="post" action="/config">
     <div class="editor">
       <pre id="yaml-highlight" aria-hidden="true"></pre>
-      <textarea id="yaml-editor" name="raw" spellcheck="false" rows="30"
+      <textarea id="yaml-editor" name="raw" spellcheck="false" rows="30" aria-label="Settings file"
                 autocomplete="off" autocapitalize="off" autocorrect="off">{{ raw }}</textarea>
     </div>
-    <div class="row-actions"><button type="submit">Save &amp; reload</button></div>
+    <div class="btns"><button class="btn">Save</button></div>
   </form>
 </section>
 
 <section class="card">
-  <div class="card-head">
-    <h2>Settings reference</h2>
-    <button class="ghost" type="button" id="schema-toggle"
-            aria-expanded="false" aria-controls="schema-panel">Show all keys</button>
-  </div>
-  {# Generated from the Pydantic models, so it can't drift from what the config accepts.
-     Read-only: an editable form would serialize the env-expanded model back to YAML and write
-     resolved secrets into a file that is meant to hold ${VAR} references. #}
-  <div id="schema-panel" hidden data-src="/ui/config-schema" data-interval="0">Loading…</div>
+  <h2>What each setting does</h2>
+  {# Generated from the models, so it cannot drift from what the file accepts. Read-only: a form
+     would write the loaded values back, with every ${VAR} already replaced by its secret. #}
+  <details class="fold tight"><summary>Show every setting</summary>
+    <div data-src="/ui/config-schema" data-interval="0"><p class="muted">Loading…</p></div>
+  </details>
 </section>
 {% endblock %}
 

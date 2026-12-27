@@ -2,89 +2,65 @@
 {% block nav_net %}active{% endblock %}
 {% block title %}Downloads and history — Media Orchestrator{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>Downloads and history</h1><p><a href="/internet">Back to Internet</a></p></div>
-</div>
+<div class="page-head"><div><h1>Downloads and history</h1><p><a class="back" href="/internet">Back to Internet</a></p></div></div>
+
 <div class="toolbar">
-  <div class="filters" id="range-filter" role="group" aria-label="Time range">
-    <button data-range="period" class="chip {{ 'active' if has_period else '' }}">This period</button>
-    <button data-range="7d" class="chip">7d</button>
-    <button data-range="30d" class="chip {{ '' if has_period else 'active' }}">30d</button>
-    <button data-range="90d" class="chip">90d</button>
-    <button data-range="1y" class="chip">1y</button>
+  <div class="filters" id="range-filter" role="group" aria-label="Dates">
+    {% if has_period %}<button data-range="period" class="chip active">This period</button>{% endif %}
+    <button data-range="30d" class="chip{{ '' if has_period else ' active' }}">30 days</button>
+    <button data-range="1y" class="chip">Year</button>
     <button data-range="all" class="chip">All</button>
   </div>
-  <div class="daterange" id="date-range">
-    <input type="date" id="date-from" title="From">
-    <span class="muted">→</span>
-    <input type="date" id="date-to" title="To">
-    <button type="button" class="chip" id="date-clear" title="Clear custom range">✕</button>
+  <div class="filters" id="unit-filter" role="group" aria-label="Units">
+    <button data-units="si" class="chip{{ '' if default_iec else ' active' }}">GB</button>
+    <button data-units="iec" class="chip{{ ' active' if default_iec }}">GiB</button>
   </div>
-  <input type="search" id="search" placeholder="Search downloads…" autocomplete="off">
-  <div class="filters" id="source-filter" role="group" aria-label="Filter by source">
-    <button data-source="" class="chip active">All</button>
-    <button data-source="qbittorrent" class="chip">Auto</button>
-    <button data-source="manual" class="chip">Manual</button>
-  </div>
-  <div class="filters" id="unit-filter" role="group" aria-label="Display units" title="Display units: GB = decimal (1000), GiB = binary (1024)">
-    <button data-units="si" class="chip {{ '' if default_iec else 'active' }}">GB</button>
-    <button data-units="iec" class="chip {{ 'active' if default_iec else '' }}">GiB</button>
-  </div>
-  <button class="ghost" type="button" onclick="var e=document.getElementById('add-entry');e.hidden=!e.hidden">+ Add entry</button>
+  <details class="fold dates"><summary>Pick dates</summary>
+    <div class="stack">
+      <label>From<input type="date" id="date-from"></label>
+      <label>To<input type="date" id="date-to"></label>
+      <button type="button" class="btn plain wide" id="date-clear">Clear dates</button>
+    </div>
+  </details>
 </div>
 
-<section class="card" id="add-entry" hidden>
-  <h2>Add manual entry</h2>
-  <form method="post" action="/downloads/add" class="entry-form">
-    <label>Name<input name="name" required></label>
-    <label>Type
-      <select name="kind">
-        {% for k in kinds %}<option value="{{ k }}">{{ k|icon }} {{ k|capitalize }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Downloaded<input name="downloaded" placeholder="e.g. 12.3 GB" value="0"></label>
-    <label>Uploaded<input name="uploaded" placeholder="e.g. 500 MB" value="0"></label>
-    <label>Size (optional)<input name="size" placeholder="e.g. 12 GB"></label>
-    {# datetime-local, not date: a quota renewed midday splits a day, and a download either side
-       of that belongs to a different period. A bare date still parses as midnight. #}
-    <label>Completed (UTC)<input name="completed_at" type="datetime-local"></label>
-    <label class="wide">Notes<input name="notes"></label>
-    <div class="row-actions"><button type="submit">Add</button></div>
-  </form>
-</section>
-
-<div class="summary" data-src="/ui/wan-summary" data-interval="60000" data-ranged data-unit-aware></div>
-
-<section class="card">
-  <div class="card-head">
-    <h2>By device <span class="muted">— household internet use</span></h2>
-    <span class="muted">every device, LAN traffic excluded ·
-      <span data-countdown-for="wan-devices-panel">refresh in 60s</span></span>
-  </div>
-  <div id="wan-devices-panel" data-src="/ui/wan-devices" data-interval="60000" data-ranged data-unit-aware>Loading…</div>
-</section>
-
-<section class="card">
-  <div class="card-head">
-    <h2>Downloads ledger <span class="muted">— what the pipeline imported</span></h2>
-  </div>
-  <div class="summary" data-src="/ui/ledger-summary" data-interval="0" data-ranged data-unit-aware>Loading…</div>
-</section>
-
-<section class="card">
-  <h2>Bandwidth by day</h2>
-  <div data-src="/ui/ledger-chart" data-interval="0" data-ranged data-unit-aware>Loading…</div>
-</section>
-
-<section class="card">
-  <div class="card-head">
-    <h2>Entries</h2>
-    <div class="filters" id="type-filter" role="group" aria-label="Filter by type">
-      <button data-type="" class="chip active">All types</button>
-      {% for k in kinds %}<button data-type="{{ k }}" class="chip">{{ k|icon }} {{ k|capitalize }}</button>{% endfor %}
+<div class="cols even">
+  <section class="card">
+    <h2>Whole house</h2>
+    <div data-src="/ui/history-use" data-interval="60000" data-ranged data-unit-aware><p class="muted">Loading…</p></div>
+  </section>
+  <section class="card">
+    <h2>Downloads</h2>
+    <div class="picker">
+      <label class="wide">Search<input type="search" id="search" autocomplete="off"></label>
+      <label>Kind
+        <select id="type-filter" name="type" autocomplete="off">
+          <option value="">Any</option>
+          {% for k in kinds %}<option value="{{ k }}">{{ k|capitalize }}</option>{% endfor %}
+        </select></label>
+      <label>Added
+        <select id="source-filter" name="source" autocomplete="off">
+          <option value="">Either way</option>
+          <option value="qbittorrent">On its own</option>
+          <option value="manual">By hand</option>
+        </select></label>
     </div>
-  </div>
-  <div data-src="/ui/ledger" data-interval="0" data-ranged data-searchable data-unit-aware
-       data-chip-filters="type-filter,source-filter">Loading…</div>
-</section>
+    <details class="fold"><summary>Add a download by hand</summary>
+      <form method="post" action="/downloads/add" class="stack">
+        <input type="hidden" name="tz" value="{{ tz }}">
+        <label class="wide">Name<input name="name" required></label>
+        <label class="wide">Kind
+          <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ k|capitalize }}</option>{% endfor %}</select></label>
+        <label>Downloaded<input name="downloaded" placeholder="12.3 GB"></label>
+        <label>Uploaded<input name="uploaded" placeholder="500 MB"></label>
+        <label class="wide">Finished ({{ tz }}), blank for now<input name="completed_at" type="datetime-local"></label>
+        <label class="wide">Notes<input name="notes"></label>
+        <button class="btn wide">Add download</button>
+      </form>
+    </details>
+    <div data-src="/ui/ledger" data-interval="0" data-ranged data-searchable data-unit-aware data-paged
+         data-chip-filters="type-filter,source-filter"><p class="muted">Loading…</p></div>
+  </section>
+</div>
 {% endblock %}
+{% block scripts %}<script src="/static/internet.js"></script>{% endblock %}

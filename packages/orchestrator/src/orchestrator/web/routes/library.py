@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from orchestrator.dispatch import LIBRARY_SCAN, RERUN
-from orchestrator.library import DEFAULT_SORT, queue_state, resolve_roots, sync_queued_flags
+from orchestrator.library import (
+    DEFAULT_SORT,
+    LibraryRow,
+    queue_state,
+    resolve_roots,
+    sync_queued_flags,
+)
+from orchestrator.library.index import DONE, ERROR, NEEDS, QUEUED
+from orchestrator.queue import PROCESSING
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.localtime import viewer_zone, when_label
+from orchestrator.web.outcomes import LANGUAGES, did, would_do
+from orchestrator.web.presenters import pager, running_row
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
@@ -82,88 +94,62 @@ def ui_library(
         limit=size,
         offset=(page - 1) * size,
     )
-    pages = max(1, -(-total // size))
-    # What "select all matching" would really queue under these filters — the confirmation
-    # dialog quotes it, so it has to be the actionable count, not the row count.
+    # What "select all" would really queue under these filters. The confirmation quotes it, so it
+    # has to be the actionable count, not the row count.
     matching = services.library.actionable_totals(
         q=q, app=app, status=status, reason=reason, root=root
     )
-    return partial(
-        request,
-        "_library.html",
-        {
-            "rows": rows,
-            "total": total,
-            "page": min(page, pages),
-            "pages": pages,
-            "first": (page - 1) * size + 1 if total else 0,
-            "last": min(page * size, total),
-            "max_enqueue": services.config.library.max_enqueue,
-            "matching": matching,
-            "sort": sort or DEFAULT_SORT,
-        },
-    )
+    tz = viewer_zone(request)
+    return partial(request, "_library.html", {
+        "rows": [_file_row(r, tz) for r in rows],
+        "indexed": services.library.counts()["total"] > 0,
+        "pager": pager(page, size, total),
+        "max_enqueue": services.config.library.max_enqueue,
+        "matching": matching,
+    })
+
+
+def _file_row(r: LibraryRow, tz: ZoneInfo) -> dict:
+    text = {
+        ERROR: f"Could not be read: {r.error}",
+        NEEDS: would_do(r.summary or ""),
+        QUEUED: f"Waiting in Activity. {would_do(r.summary or "")}",
+        # a finished row keeps the summary of what was done to it
+        DONE: did(r.summary or "") or "Done",
+    }.get(r.status, "Nothing to change")
+    return {
+        "path": r.path, "name": r.name, "status": r.status, "text": text,
+        "size": r.size_bytes, "change": _change(r.delta_bytes, r.delta_known) if r.needs_work else "",
+        "delta": r.delta_bytes, "known": r.delta_known,
+        "language": LANGUAGES.get(r.original_lang or "", r.original_lang or ""),
+        "checked": when_label(r.scanned_at, tz),
+        "done": when_label(r.pruned_at, tz) if r.pruned_at else "",
+    }
+
+
+def _change(delta: int, known: bool | int) -> str:
+    """How much a file would shrink or grow. Where some tracks do not say how big they are the
+    figure is a floor, and says so."""
+    if not delta:
+        return "" if known else "size change unknown"
+    size = human_bytes(abs(delta))
+    return f"{'saves' if delta < 0 else 'adds'} {size}{'' if known else ' or more'}"
 
 
 @router.get("/ui/library-summary", response_class=HTMLResponse)
-def ui_library_summary(request: Request, app: str | None = None) -> HTMLResponse:
+def ui_library_summary(request: Request) -> HTMLResponse:
     services = services_of(request)
     scan = sync_queued_flags(services)
-    c = services.library.counts(app=app if app in ("radarr", "sonarr") else None)
-    # A negative delta is space reclaimed; a positive one means the >6-channel compatibility path
-    # would ADD a downmix track. Show which way it goes rather than an unsigned number — and show
-    # nothing rather than a confident "0 B" when no file's delta could actually be estimated.
-    delta = c["delta"]
-    sign = "\u2212" if delta < 0 else "+"
-    unknown = c["delta_unknown"]
-    delta_note = (
-        f" {unknown} file(s) don't report per-track sizes and are only partly counted."
-        if unknown
-        else ""
-    )
-    tiles = [
-        {"label": "Indexed", "value": c["total"]},
-        {"label": "Need work", "value": c["needs"], "tone": "queued"},
-        {
-            "label": "Est. change",
-            "note": f"{unknown}?" if unknown else None,
-            "value": f"{sign}{human_bytes(abs(delta))}" if delta else "—",
-            "value_tone": ("saving" if delta < 0 else "growth") if delta else "",
-            "tone": "ok",
-            "title": "Net of dropped tracks and re-encoded audio at its new bitrate. Re-encoding "
-            "to AC-3 buys player compatibility, not space, so this often grows." + delta_note,
-        },
-        {"label": "Subtitles", "value": c["subs"], "tone": "skip"},
-        {"label": "Re-encode", "value": c["audio"], "tone": "warn"},
-        {"label": "Audio drop", "value": c["audiodrop"], "tone": "fail", "hide_when_zero": True},
-        {"label": "Errors", "value": c["errors"], "tone": "fail", "hide_when_zero": True},
-        {"label": "Queued", "value": c["queued"], "tone": "queued", "hide_when_zero": True},
-        _scan_tile(scan, c["last_scan"]),
-    ]
-    # A scan runs for tens of minutes on the single worker and reports real progress into its job
-    # row. Surfacing it here means the tab that starts a scan is also the tab that shows it,
-    # instead of sending the reader to /jobs to find out how far along it is.
-    return partial(
-        request,
-        "_library_summary.html",
-        {"tiles": tiles, "scanning": scan is not None, "scan": scan},
-    )
-
-
-def _scan_tile(scan, last_scan: str | None) -> dict:
-    """The last tile: a live percentage while a scan runs, otherwise when one last finished."""
-    if scan is not None and scan.progress is not None:
-        value = f"{round(scan.progress)}%"
-    elif scan is not None:
-        value = "scanning…" if scan.status == "processing" else "queued"
-    else:
-        value = last_scan[:10] if last_scan else "never"
-    return {
-        "label": "Scan" if scan is not None else "Last scan",
-        "value": value,
-        "tone": "queued" if scan is not None else "",
-        "small": True,
-    }
+    c = services.library.counts()
+    # A scan runs for tens of minutes and reports real progress into its job row. Showing it here
+    # means the page that starts a scan is also the page that shows it.
+    return partial(request, "_library_summary.html", {
+        "c": c,
+        "change": _change(c["delta"], not c["delta_unknown"]),
+        "running": [running_row(scan)] if scan and scan.status == PROCESSING else [],
+        "scan_waiting": scan is not None and scan.status != PROCESSING,
+        "last_scan": when_label(c["last_scan"], viewer_zone(request)) if c["last_scan"] else None,
+    })
 
 
 @router.post("/library/scan")
@@ -201,6 +187,7 @@ def library_enqueue(
     arbitrary location on disk.
     """
     services = services_of(request)
+    sync_queued_flags(services)
     cap = max(1, services.config.library.max_enqueue)
     if select_all:
         targets = services.library.paths_matching(
@@ -215,7 +202,7 @@ def library_enqueue(
         targets = []
         for path in paths[:cap]:
             row = services.library.get(path)
-            if row is not None:
+            if row is not None and row.enqueued_at is None:
                 targets.append((row.path, row.app))
     for path, app_name in targets:
         services.queue.enqueue(

@@ -15,13 +15,13 @@
 {% macro panel(enabled, status, off_msg, unreachable_msg, empty=false,
                empty_msg="Nothing to show.", collecting_msg="Collecting…") %}
   {%- if not enabled -%}
-    <div class="empty muted">{{ off_msg }}</div>
+    <p class="muted">{{ off_msg }}</p>
   {%- elif status is none -%}
-    <div class="empty muted">{{ collecting_msg }}</div>
+    <p class="muted">{{ collecting_msg }}</p>
   {%- elif status == false -%}
-    <div class="empty muted">{{ unreachable_msg }}</div>
+    <p class="muted">{{ unreachable_msg }}</p>
   {%- elif empty -%}
-    <div class="empty muted">{{ empty_msg }}</div>
+    <p class="muted">{{ empty_msg }}</p>
   {%- else -%}
     {{ caller() }}
   {%- endif -%}

@@ -83,15 +83,14 @@ def test_webhook_bad_secret(client) -> None:
 def test_monitoring_page(client) -> None:
     r = client.get("/monitoring")
     assert r.status_code == 200
-    assert "Active alerts" in r.text
+    assert 'data-src="/ui/mon-alerts"' in r.text
 
 
 def test_mon_partials_render(client) -> None:
-    assert client.get("/ui/mon-summary").status_code == 200
     disks = client.get("/ui/mon-disks")
     assert disks.status_code == 200 and "TMP" in disks.text
     alerts = client.get("/ui/mon-alerts")
-    assert alerts.status_code == 200 and "all clear" in alerts.text
+    assert alerts.status_code == 200 and "Nothing wrong right now" in alerts.text
     containers = client.get("/ui/mon-containers")
     # docker monitoring is off in the test config → the partial shows the enable hint
     assert containers.status_code == 200 and "monitoring.docker" in containers.text
@@ -102,7 +101,7 @@ def test_mon_partials_render(client) -> None:
     # SMART monitoring is off in the test config → the partial shows the enable hint
     assert smart.status_code == 200 and "monitoring.smart" in smart.text
     events = client.get("/ui/mon-events")
-    assert events.status_code == 200 and "No alert events" in events.text
+    assert events.status_code == 200 and "No alerts so far" in events.text
 
 
 def test_webhook_download_enqueues(client) -> None:
@@ -116,17 +115,16 @@ def test_webhook_download_enqueues(client) -> None:
         headers={"X-Webhook-Token": "topsecret"},
     )
     assert r.status_code == 200 and r.json()["status"] == "queued"
-    # job shows up in the active panel, with a Movie type + searchable + app-filterable
+    # job shows up in the active panel, searchable and app-filterable
     active = client.get("/ui/active")
-    assert "Mov (2021)" in active.text and "Movie" in active.text
+    assert "Mov (2021)" in active.text
     assert "Mov (2021)" in client.get("/ui/active", params={"q": "Mov"}).text
     assert "Mov (2021)" not in client.get("/ui/active", params={"q": "zzz"}).text
     assert "Mov (2021)" in client.get("/ui/active", params={"app": "radarr"}).text
     assert "Mov (2021)" not in client.get("/ui/active", params={"app": "sonarr"}).text
 
 
-def test_summary_and_clear_dead(client) -> None:
-    assert client.get("/ui/summary").status_code == 200
+def test_clear_dead(client) -> None:
     # clear-dead redirects and succeeds even with nothing to clear
     r = client.post("/jobs/clear-dead", follow_redirects=False)
     assert r.status_code == 303
@@ -134,14 +132,13 @@ def test_summary_and_clear_dead(client) -> None:
 
 def test_worker_pause_resume_flow(client) -> None:
     panel = client.get("/ui/worker")
-    assert panel.status_code == 200 and "Running" in panel.text
-    # pause -> panel shows paused + (nothing queued) safe-to-redeploy
+    assert panel.status_code == 200 and "Idle" in panel.text and "Pause" in panel.text
     assert client.post("/worker/pause", follow_redirects=False).status_code == 303
     paused = client.get("/ui/worker").text
-    assert "Paused" in paused and "safe to redeploy" in paused
+    assert "Paused" in paused and "finishing" not in paused and "Resume" in paused
     # resume restores running
     assert client.post("/worker/resume", follow_redirects=False).status_code == 303
-    assert "Running" in client.get("/ui/worker").text
+    assert "Idle" in client.get("/ui/worker").text
 
 
 def test_retry_dead_redirects_to_jobs(client) -> None:
@@ -171,13 +168,9 @@ def test_jobs_page(client) -> None:
     assert 'id="search"' in r.text and "/ui/active" in r.text and "/ui/failed" in r.text
 
 
-def test_actions_limit(client) -> None:
-    assert client.get("/ui/actions", params={"limit": "5"}).status_code == 200
-
-
 def test_config_page(client) -> None:
     cfg = client.get("/config")
-    assert cfg.status_code == 200 and "Configuration" in cfg.text
+    assert cfg.status_code == 200 and "Settings file" in cfg.text
 
 
 def test_config_save_invalid_rejected(client) -> None:
@@ -200,12 +193,9 @@ def test_downloads_manual_add_edit_delete(client) -> None:
         "size": "50 GB", "completed_at": "2026-08-20", "notes": "steam",
     }, follow_redirects=False)
     assert r.status_code == 303
-    # shows in the ledger table (all range) flagged Manual
+    # shows in the ledger table (all range) flagged as added by hand
     body = client.get("/ui/ledger", params={"range": "all"}).text
-    assert "Elden Ring" in body and "Manual" in body
-    # summary totals non-zero + chart renders
-    assert client.get("/ui/ledger-summary", params={"range": "all"}).status_code == 200
-    assert client.get("/ui/ledger-chart", params={"range": "all"}).status_code == 200
+    assert "Elden Ring" in body and "added by hand" in body
     # filter by type
     assert "Elden Ring" in client.get("/ui/ledger", params={"range": "all", "type": "game"}).text
     assert "Elden Ring" not in client.get("/ui/ledger", params={"range": "all", "type": "movie"}).text
@@ -228,11 +218,11 @@ def test_downloads_unit_toggle(client) -> None:
     services.quota_periods.add(start_date="2026-08-01", limit_bytes=100 * 10**9, note="q")
 
     # default = the unit the plan is written in
-    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/net-total"):
+    for ep in ("/ui/ledger", "/ui/net-total"):
         body = client.get(ep, params={"range": "all"}).text
         assert "GB" in body and "GiB" not in body, ep
     # units=iec = GiB suffix
-    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/net-total"):
+    for ep in ("/ui/ledger", "/ui/net-total"):
         body = client.get(ep, params={"range": "all", "units": "iec"}).text
         assert "GiB" in body, ep
 
@@ -249,8 +239,42 @@ def test_downloads_custom_date_range(client) -> None:
     # explicit dates override a preset range key
     both = client.get("/ui/ledger", params={"range": "7d", "start": "2026-01-01", "end": "2026-12-31"}).text
     assert "JanDL" in both and "MarDL" in both
-    # summary respects the custom window
-    assert client.get("/ui/ledger-summary", params={"start": "2026-01-01", "end": "2026-01-31"}).status_code == 200
+    # a lone start is open-ended, and nonsense falls back to the preset
+    since = client.get("/ui/ledger", params={"start": "2026-02-01"}).text
+    assert "JanDL" not in since and "MarDL" in since
+    assert "JanDL" in client.get("/ui/ledger", params={"range": "all", "start": "nope"}).text
+
+
+def test_picked_dates_are_the_viewers_own_days(client) -> None:
+    """23:30 UTC on the 14th is already the 15th in Cairo."""
+    client.app.state.services.ledger.add_manual(
+        name="LateDL", kind="movie", downloaded_bytes=100, uploaded_bytes=0,
+        completed_at="2026-01-14T23:30:00+00:00")
+    client.cookies.set("tz", "Africa/Cairo")
+    on = lambda day: client.get("/ui/ledger", params={"start": day, "end": day}).text  # noqa: E731
+    assert "LateDL" in on("2026-01-15") and "15 Jan" in on("2026-01-15")
+    assert "LateDL" not in on("2026-01-14")
+
+
+def test_saving_a_download_unchanged_changes_nothing(client) -> None:
+    """The form shows sizes rounded and the time to the minute, in the viewer's zone."""
+    import html
+    import re
+
+    ledger = client.app.state.services.ledger
+    before = {"downloaded_bytes": 5_123_456_789, "uploaded_bytes": 987_654, "size_bytes": 42}
+    rid = ledger.add_manual(name="X", kind="movie", completed_at="2026-01-14T23:30:17+00:00", **before)
+    client.cookies.set("tz", "Africa/Cairo")
+    form = client.get("/ui/ledger", params={"range": "all"}).text.split(f"/downloads/{rid}/edit")[1]
+    fields = {k: html.unescape(v) for k, v in
+              re.findall(r'name="(\w+)"[^>]*? value="([^"]*)"', form.split("</form>")[0])}
+    assert fields["completed_at"] == "2026-01-15T01:30" and fields["tz"] == "Africa/Cairo"
+    client.post(f"/downloads/{rid}/edit", data={**fields, "kind": "movie"})
+    row = ledger.get(rid)
+    assert {k: getattr(row, k) for k in before} == before
+    assert row.completed_at == "2026-01-14T23:30:17+00:00"
+    client.post(f"/downloads/{rid}/edit", data={**fields, "completed_at": "2026-01-15T00:10"})
+    assert ledger.get(rid).completed_at == "2026-01-14T22:10:00+00:00"
 
 
 def test_a_period_scopes_the_ledger_and_the_plan(client) -> None:
@@ -282,13 +306,6 @@ def test_over_the_plan_and_no_plan(client) -> None:
     services.quota_periods.delete(period)
     services.quota_periods.add(start_date="2026-08-05", limit_bytes=0, note="nolimit")
     assert "Add your plan size" in client.get("/ui/net-total").text
-
-
-def test_ledger_type_column_has_icons(client) -> None:
-    client.app.state.services.ledger.add_manual(name="EldenRing", kind="game",
-                                                 downloaded_bytes=1, uploaded_bytes=0)
-    body = client.get("/ui/ledger", params={"range": "all"}).text
-    assert "🎮" in body and "EldenRing" in body
 
 
 # --- library tab -------------------------------------------------------------------------
@@ -328,7 +345,7 @@ def test_library_page_and_partials_render(client) -> None:
 
     page = client.get("/library")
     assert page.status_code == 200
-    assert "Scan library" in page.text
+    assert "Scan the library" in page.text
 
     table = client.get("/ui/library", params={"status": "needs"})
     assert table.status_code == 200
@@ -336,7 +353,7 @@ def test_library_page_and_partials_render(client) -> None:
 
     summary = client.get("/ui/library-summary")
     assert summary.status_code == 200
-    assert "Need work" in summary.text
+    assert "1 of 1 files could be cleaned up" in summary.text
 
 
 def test_library_scan_queues_one_job_at_a_time(client) -> None:
@@ -387,12 +404,12 @@ def test_library_queued_badge_clears_when_the_job_is_cancelled(client) -> None:
     services = client.app.state.services
     _index_row(services, "/lib/a.mkv")
     client.post("/library/enqueue", data={"paths": ["/lib/a.mkv"]}, follow_redirects=False)
-    assert 'tile-label">Queued<' in client.get("/ui/library-summary").text
+    assert "Waiting in" in client.get("/ui/library-summary").text
 
     job = services.queue.list(limit=10)[0]
     services.queue.cancel(job.id)
-    assert 'tile-label">Queued<' not in client.get("/ui/library-summary").text
-    assert "needs work" in client.get("/ui/library", params={"status": "needs"}).text
+    assert "Waiting in" not in client.get("/ui/library-summary").text
+    assert "a.mkv" in client.get("/ui/library", params={"status": "needs"}).text
 
 
 def test_library_table_publishes_the_totals_the_confirmation_quotes(client) -> None:
@@ -433,8 +450,7 @@ def test_library_summary_shows_a_running_scans_progress(client) -> None:
 
     services = client.app.state.services
     idle = client.get("/ui/library-summary").text
-    assert "jobbar-fill" not in idle
-    assert "Last scan" in idle
+    assert "Scanning" not in idle
 
     services.queue.enqueue(LIBRARY_SCAN, {"root": None, "full": False}, label="library scan")
     job = services.queue.claim_next()
@@ -443,8 +459,8 @@ def test_library_summary_shows_a_running_scans_progress(client) -> None:
 
     body = client.get("/ui/library-summary").text
     assert "42%" in body
-    assert "900/2208 · 137 need work" in body
-    assert 'style="width: 42%"' in body
+    assert "900/2208, 137 need work" in body
+    assert 'style="width: 42.0%"' in body
     assert f'/jobs/{job.id}' in body
 
 
@@ -457,29 +473,12 @@ def test_library_summary_distinguishes_a_queued_scan_from_a_running_one(client) 
     services.queue.enqueue(LIBRARY_SCAN, {"root": None, "full": False}, label="library scan")
 
     body = client.get("/ui/library-summary").text
-    assert "queued" in body
-    assert "waiting for the worker" in body
-
-
-def test_the_job_lists_are_scrollable(client) -> None:
-    """A 95-job queue made the card thousands of pixels tall. The scroller has to live INSIDE the
-    partial: on the panel element itself, app.js can't find it to restore scrollTop, and a 2s
-    poll would yank the reader back to the top."""
-    services = client.app.state.services
-    for i in range(3):
-        services.queue.enqueue("rerun", {"app": "sonarr", "payload": {}}, label=f"job {i}")
-    for path in ("/ui/active", "/ui/failed"):
-        html = client.get(path).text
-        if "table" not in html:
-            continue
-        assert '<div class="scroll-y">' in html, f"{path} is not scrollable"
-        assert html.index('<div class="scroll-y">') < html.index("<table"), "scroller must wrap"
+    assert "waiting its turn" in body and "Scanning" not in body
 
 
 # --- monitoring routes read snapshots, never the source ------------------------------------
-def test_mon_summary_reads_the_snapshot_and_never_the_docker_socket(client) -> None:
-    """This partial polls every 5s on two pages. It used to call services.docker.containers()
-    live, so every poll from every viewer was a Docker socket round-trip — exactly what the
+def test_containers_are_read_from_the_snapshot_and_never_the_docker_socket(client) -> None:
+    """A summary panel here once polled every 5s and called services.docker.containers() live, so every poll from every viewer was a Docker socket round-trip — exactly what the
     worker's snapshot exists to avoid."""
     from mediacore.docker_status import ContainerStatus
     from orchestrator.monitor import SourceSnapshot
@@ -509,8 +508,9 @@ def test_mon_summary_reads_the_snapshot_and_never_the_docker_socket(client) -> N
         ok=True,
     )
 
-    body = client.get("/ui/mon-summary").text
-    assert "Containers up" in body and "1/2" in body
+    body = client.get("/ui/mon-containers").text
+    assert "1 of 2 running normally" in body
+    assert body.index("sonarr") < body.index("radarr")  # what is down comes first
 
 
 def test_an_unreachable_source_says_so_instead_of_showing_stale_rows(client) -> None:
@@ -530,47 +530,25 @@ def test_an_unreachable_source_says_so_instead_of_showing_stale_rows(client) -> 
 
     services.sources = [On()]
     services.snapshots["smart"] = SourceSnapshot(data=None, ok=False)
-    assert "Scrutiny unreachable" in client.get("/ui/mon-smart").text
+    assert "Scrutiny is not answering" in client.get("/ui/mon-smart").text
 
     services.snapshots.pop("smart")
-    assert "Collecting SMART data" in client.get("/ui/mon-smart").text
+    assert "Reading the drives" in client.get("/ui/mon-smart").text
 
 
 def test_a_source_switched_off_says_off_not_collecting(client) -> None:
     services = client.app.state.services
     services.sources = []  # nothing configured at all
-    assert "SMART monitoring is off" in client.get("/ui/mon-smart").text
+    assert "Drive health is not being read" in client.get("/ui/mon-smart").text
     assert "Container monitoring is off" in client.get("/ui/mon-containers").text
     assert "System monitoring is off" in client.get("/ui/mon-system").text
 
 
-def test_library_sorting_moved_from_chips_into_the_table_headers(client) -> None:
-    """The toolbar was 19 controls. Sorting belongs where people look for it, and the headers
-    cover all four sorts the index supports, so the chip group is gone."""
-    services = client.app.state.services
-    _index_row(services, "/lib/a.mkv")
-
-    page = client.get("/library").text
-    assert 'id="lib-sort"' not in page  # the chip group
-    assert "data-sortable" in page  # the panel now asks for a sort param
-
-    body = client.get("/ui/library").text
-    for key in ("name", "size", "impact", "scanned"):
-        assert f'data-sort="{key}"' in body
-    # the active column is marked, so the header row says which way the table is ordered
-    assert 'c-delta sortable sorted' in body  # impact is the default
-    assert 'c-file sortable"' in body
-
-    by_name = client.get("/ui/library", params={"sort": "name"}).text
-    assert 'c-file sortable sorted' in by_name
-    assert 'c-delta sortable"' in by_name
-
-
 def test_library_rows_show_when_they_were_last_scanned(client) -> None:
-    """What the `scanned` sort orders by has to be visible, or the sort is a mystery."""
     services = client.app.state.services
     _index_row(services, "/lib/a.mkv")
-    assert "2026-01-01" in client.get("/ui/library").text
+    assert "Last checked" in client.get("/ui/library").text
+    assert "1 Jan" in client.get("/ui/library").text
 
 
 def test_the_scan_form_opens_itself_on_a_first_run(client) -> None:
@@ -578,13 +556,11 @@ def test_the_scan_form_opens_itself_on_a_first_run(client) -> None:
     table is the worst possible first impression."""
     services = client.app.state.services
     empty = client.get("/library").text
-    assert 'id="scan-panel" hidden' not in empty
-    assert 'aria-expanded="true"' in empty
+    assert 'id="scan-panel" open' in empty
 
     _index_row(services, "/lib/a.mkv")
     indexed = client.get("/library").text
-    assert 'id="scan-panel" hidden' in indexed
-    assert 'aria-expanded="false"' in indexed
+    assert 'id="scan-panel">' in indexed
 
 
 def test_chip_groups_are_labelled_for_assistive_tech(client) -> None:
@@ -609,7 +585,7 @@ def test_the_nav_is_five_tabs_and_settings_with_the_current_one_marked(client) -
 
 def test_the_config_page_offers_a_generated_settings_reference(client) -> None:
     page = client.get("/config").text
-    assert "Settings reference" in page
+    assert "What each setting does" in page
     assert 'data-src="/ui/config-schema"' in page
 
     body = client.get("/ui/config-schema").text
@@ -653,7 +629,7 @@ def test_a_paused_panel_never_renders_stale_rates_as_live(client) -> None:
 
     client.post("/wan/pause", data={"minutes": 15}, follow_redirects=False)
     body = client.get("/ui/mon-wan").text
-    assert "Polling paused" in body
+    assert "Paused for" in body
     assert "Down now" not in body  # the stale rate must be gone, not merely relabelled
 
 
@@ -679,13 +655,13 @@ def test_the_now_column_sums_the_live_rate_over_a_groups_macs(client) -> None:
     _s, _e, data = src.collect()
     services.snapshots["wan"] = SourceSnapshot(data=data, ok=True)
 
-    body = client.get("/ui/wan-devices?range=all").text
+    body = client.get("/ui/history-use?range=all").text
     assert body.count("Android-TV-Box") == 1  # three MACs, one device
-    assert "(3 MACs)" in body
+    assert "Seen under 3 addresses" in body
     assert "1.70 KB/s" in body  # 1000 + 500 + 200, summed across the group
 
 
-def test_the_devices_tile_agrees_with_the_table_row_count(client) -> None:
+def test_the_device_count_agrees_with_the_list(client) -> None:
     """Two answers to "how many devices" is worse than either one alone."""
     from mediacore.router import DeviceStats
 
@@ -702,12 +678,8 @@ def test_the_devices_tile_agrees_with_the_table_row_count(client) -> None:
     ]
     src.collect()
 
-    rows = client.get("/ui/wan-devices?range=all").text
-    assert rows.count("<tr>") - 1 == 2  # minus the header row
-    summary = client.get("/ui/wan-summary?range=all").text
-    import re as _re
-    seen = _re.search(r'>(\d+)</div>\s*<div class="tile-label">Devices seen', summary)
-    assert seen is not None and seen.group(1) == "2"
+    rows = client.get("/ui/history-use?range=all").text
+    assert rows.count('class="use-row"') == 2 and "2 devices" in rows
 
 
 def test_pause_minutes_are_clamped(client) -> None:
@@ -728,9 +700,8 @@ def test_pause_minutes_are_clamped(client) -> None:
 
 def test_wan_panels_are_absent_when_the_source_is_off(client) -> None:
     """No half-rendered panel on a stack that has no router configured."""
-    assert client.get("/ui/wan-summary").text.strip() == ""
     assert client.get("/ui/wan-pause").text.strip() == ""
-    assert "is off" in client.get("/ui/wan-devices").text
+    assert "is not being measured" in client.get("/ui/history-use").text
 
 
 def test_wan_summary_reports_the_ledger_share(client) -> None:
@@ -743,10 +714,9 @@ def test_wan_summary_reports_the_ledger_share(client) -> None:
         DeviceStats("AA:BB", "TV", "wired", 3000, 100, curr_rx=0, curr_tx=0)
     ]
     src.collect()
-    body = client.get("/ui/wan-summary?range=all").text
-    assert "Household WAN" in body
+    body = client.get("/ui/history-use?range=all").text
     # Recording started today, so no complete day exists to compare against yet.
-    assert "Recording since" in body
+    assert "Recording began on" in body
 
 
 def test_the_ledger_share_appears_once_a_full_wan_day_exists(client) -> None:
@@ -770,9 +740,8 @@ def test_the_ledger_share_appears_once_a_full_wan_day_exists(client) -> None:
         name="today-download", kind="movie", downloaded_bytes=500, uploaded_bytes=0,
         completed_at=today.isoformat(),
     )
-    body = client.get("/ui/wan-summary?range=all").text
-    assert "Tracked as downloads" in body
-    assert "50%" in body  # 500 of today's 1,000, with yesterday's partial day excluded
+    body = client.get("/ui/history-use?range=all").text
+    assert "About 50% of it was downloads" in body  # 500 of today's 1,000, with yesterday's partial day excluded
 
 
 def test_the_ledger_share_is_clamped_to_the_wan_records_own_window(client) -> None:
@@ -798,11 +767,11 @@ def test_the_ledger_share_is_clamped_to_the_wan_records_own_window(client) -> No
         name="ancient", kind="movie", downloaded_bytes=50_000_000_000,
         uploaded_bytes=0, completed_at=old,
     )
-    body = client.get("/ui/wan-summary?range=all").text
+    body = client.get("/ui/history-use?range=all").text
     # No complete WAN day exists yet, so there is nothing honest to divide: the panel says when
     # recording started instead of inventing a share.
-    assert "100%" not in body
-    assert "Recording since" in body
+    assert "% of it was downloads" not in body
+    assert "Recording began on" in body
 
 
 def test_the_plan_uses_the_router_not_the_ledger(client) -> None:

@@ -271,3 +271,37 @@ def test_a_limit_as_big_as_the_plan_says_so(client) -> None:
     client.app.state.services.quota_periods.add(
         start_date=_dt.date.today().isoformat(), limit_bytes=400 * 1024**3)
     assert client.get("/ui/net-setup").text.count("Close to the whole plan") == 1
+
+
+# --- the limit of a shared pot --------------------------------------------------------------
+
+
+def test_the_household_limit_is_edited_on_the_page(client, path) -> None:
+    client.app.state.services.quota_periods.add(start_date="2026-12-18", limit_bytes=800 * 1024**3)
+    html = client.get("/ui/net-setup").text
+    assert "Household, shared" in html and "/quota/household/limit" in html
+    client.post("/quota/household/limit", data={"limit": "400", "limit_unit": "GiB"})
+    assert _quotas(path)["quotas"]["household"] == {
+        "label": "Household", "shared": True, "allocation": "400 GiB"}
+    text = path.read_text()
+    assert "# watch a full period first" in text and "${HOOK:-s3cret}" in text
+    assert "400 GiB" in client.get("/ui/net-setup").text
+
+    client.post("/quota/household/limit", data={"limit": "", "limit_unit": "GiB"})
+    assert _quotas(path)["quotas"]["household"] == {"label": "Household", "shared": True}
+
+
+@pytest.mark.parametrize("key, limit", [("household", "lots"), ("sam", "10"), ("nobody", "10")])
+def test_a_limit_that_makes_no_sense_changes_nothing(client, path, key, limit) -> None:
+    """``sam`` is one person's own quota: that limit belongs to the person's form."""
+    before = path.read_text()
+    r = client.post(f"/quota/{key}/limit", data={"limit": limit, "limit_unit": "GB"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and path.read_text() == before
+
+
+def test_a_pot_nobody_wrote_down_can_be_given_a_limit(client, path) -> None:
+    path.write_text(path.read_text().replace("default_quota: household", "default_quota: home"))
+    client.app.state.services.reload_config()
+    client.post("/quota/home/limit", data={"limit": "50", "limit_unit": "GB"})
+    assert _quotas(path)["quotas"]["home"] == {"shared": True, "allocation": "50 GB"}

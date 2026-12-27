@@ -146,9 +146,12 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `page()` / `partial()`, not `TemplateResponse`); domain-to-template translation in
   `web/presenters.py`. **The `data-*` panel contract is documented in
   `packages/orchestrator/README.md`** — adding a filter dimension needs no JavaScript, just a
-  `.filters` group named in the panel's `data-chip-filters`. Summary tiles go through
-  `_summary.html`, which takes dicts (`value`, `label`, `tone`, `title`, `hide_when_zero`, …);
-  don't fork it. `static/` is `poll.js` (the engine) + one file per page that needs more.
+  `.filters` group (or a `<select name=...>`) named in the panel's `data-chip-filters`.
+  `static/` is `poll.js` (the engine) + one file per page that needs more.
+- **No tables and no tiles.** Every list is `ul.rows` with `.line` for the heading line, facts are
+  `dl.facts`, extras fold into `<details class="fold" data-key>`, and paged lists use `pager()` +
+  `_pager.html`. What a job or a file's decision means is put into words in `web/outcomes.py`;
+  a step's new wording goes there, and unknown wording is shown as written.
 - **Five tabs and Settings, phone first.** Overview, Activity (`/jobs`), Library, Internet,
   System (`/monitoring`); the nav is one element that CSS moves to the bottom edge on phones.
   Internet replaced the Bandwidth and Quota tabs (`/quota` redirects; `/downloads` is its history
@@ -157,10 +160,11 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   themes: use the colour tokens, `--on-accent` for text on a coloured fill, and `--mark` /
   `--mark-over` for bars.
 - **Times are stored in UTC and shown in the viewer's zone** (`web/localtime.py`), which the
-  browser sends as a `tz` cookie. Not the container's `TZ`: it is `EET`, which follows Greek
+  browser sends as a `tz` cookie, on every page. Not the container's `TZ`: it is `EET`, which follows Greek
   daylight saving and is an hour off Cairo for about four weeks each spring. A form carries the
-  zone it was drawn in, so what was typed means what its label said. Pages not yet redesigned
-  still show UTC.
+  zone it was drawn in, so what was typed means what its label said.
+  The router's record is the exception: it is kept in UTC days, so dates picked on `/downloads` name
+  those days for it and the viewer's own days for the ledger.
 - **A device is its address first and its name second** (`orchestrator/devices.py`). Ownership in
   `quotas.devices` is looked up by MAC, then by every name that MAC has *ever* reported, so a rename
   or a spell as "Unknown" loses nobody and a random address still inherits by name. Names many
@@ -168,7 +172,8 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `services.devices()`, never by `host`. `shared` is an owner; an empty owner on a MAC is nobody.
 - **People, limits and owners are edited on the Internet page and written to the config file**
   (`web/routes/people.py`), entry by entry (`update_mapping_entries`) so hand-written comments
-  survive, and only if the whole file loads back as exactly what was meant. A download's `quota`
+  survive, and only if the whole file loads back as exactly what was meant. A shared pot's limit
+  (Household) is there too, at `/quota/{key}/limit`. A download's `quota`
   may name a person as well as a quota (`QuotasConfig.destination`); the person wins.
 - **A plan's unit is read off its byte count**: a whole number of GiB was entered in GiB
   (`plan.is_gib`), and the page then defaults to GiB. The ISP here writes "GB" and counts GiB.
@@ -207,9 +212,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
    `*.tmp.mkv`; that now self-heals, but it's still wasteful and interrupts imports). Before any
    redeploy, confirm idle: no `processing`/`queued` rows in `jobs` and no `mkv`/`ffmpeg` process in
    the container. Building the image and committing are fine any time — only the **recreate** waits.
-   The dashboard now has a **Pause worker** button (durable, stored in the `meta` table): pause
-   stops claiming new jobs while letting the in-flight one finish, and the toolbar shows
-   "idle — safe to redeploy" once the queue is drained. `/readyz` (used by the container
+   Overview and Activity have a **Pause** button (durable, stored in the `meta` table): pause
+   stops claiming new jobs while letting the in-flight one finish, and the page reads "Paused"
+   without "finishing the current file" once a redeploy is safe. `/readyz` (used by the container
    healthcheck) reports the worker loop's real liveness via a heartbeat; a long prune keeps it
    `_busy` so a legitimate multi-minute mux does not read as unhealthy. `/healthz` is liveness-only.
 
@@ -322,8 +327,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     - `scanned_at` is stamped with **microsecond** precision for exactly this reason: two scans in
       the same second would otherwise share a timestamp and the second one would conclude it had
       seen nothing (and delete every row it just wrote).
-    - The scan polls the durable pause flag every 25 files, so "Pause worker → idle — safe to
-      redeploy" stays true instead of waiting out a 40-minute walk.
+    - The scan polls the durable pause flag every 25 files, so "Pause, then redeploy" stays true instead of waiting out a 40-minute walk.
     A `library.roots` entry's `app` decides which arr a re-run from that tree is addressed to, so
     a root holding both movies and episodes must be listed twice, one subtree each. Bulk enqueue
     resolves every target **through the index** (never straight from the form), which is what
@@ -607,9 +611,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       end to end, and until such a day exists the tile says when recording began instead of
       inventing a number. **A `min(x, 1.0)` clamp does not make a ratio meaningful — it hides
       that the denominator is the wrong shape.**
-    Note the panels on the Bandwidth tab poll at 60s (matching `router.interval_s`), not the
-    `data-interval="0"` the ledger panels beside them use: the By-device table has a live "Now"
-    column, and at 0 it froze at page load — the same stale-as-live trap as pitfall 11.
+    Note the whole-house panel on `/downloads` polls at 60s (matching `router.interval_s`), not the
+    `data-interval="0"` the downloads list beside it uses: its device list shows live rates,
+    and at 0 they froze at page load — the same stale-as-live trap as pitfall 11.
     And note `SCAN_VERSION`-style versioning (pitfall 16) does **not** apply here: `wan_usage`
     holds observations, not a cached derivation of a formula, so there is nothing to re-derive —
     which is exactly why repairing a bad row is a `DELETE` and not a version bump.

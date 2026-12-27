@@ -19,3 +19,17 @@
 {% macro amount(r) %}<span class="amount">{{ r.used|size }}{% if r.allocation %} <span class="muted">of {{ r.allocation|size }}</span>{% endif %}</span>{% endmacro %}
 
 {% macro bar(r) %}<div class="meter{{ ' ticked' if r.tick else '' }}"><i class="{{ r.tone or 'neutral' }}" style="width: {{ r.width }}%"></i>{% if r.tick %}<b style="left: {{ r.tick }}%" title="Their share ends here"></b>{% endif %}</div>{% endmacro %}
+
+{# bars per day or week, from plan.daily(); `last` names the newest one #}
+{% macro day_chart(chart, last) %}
+{% if chart.bars %}
+<div class="days" role="img" aria-label="Use per {{ 'week' if chart.weekly else 'day' }}. Most: {{ chart.busiest.bytes|size }} on {{ chart.busiest.day }}.">
+  {% for b in chart.bars %}<span data-read="{{ b.day }}: {{ b.bytes|size }}" title="{{ b.day }}: {{ b.bytes|size }}"><i class="{{ 'over' if b.over }}" style="height: {{ b.height }}%"></i></span>{% endfor %}
+</div>
+<div class="line axis"><span>{{ chart.bars[0].day }}</span>{% if chart.over_from %}<span class="bad">over from {{ chart.over_from }}</span>{% endif %}<span>{{ last or chart.bars[-1].day }}</span></div>
+<p class="muted" data-readout>Most in a {{ 'week' if chart.weekly else 'day' }}: {{ chart.busiest.bytes|size }}, {{ chart.busiest.day }}</p>
+<details class="fold" data-key="days"><summary>Show as a list</summary>
+  <dl class="facts">{% for b in chart.bars|reverse %}<div><dt>{{ b.day }}</dt><dd>{{ b.bytes|size }}</dd></div>{% endfor %}</dl>
+</details>
+{% endif %}
+{% endmacro %}

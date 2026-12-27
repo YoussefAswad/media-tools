@@ -40,6 +40,8 @@ _SORTS = {
     "scanned": "scanned_at DESC",
 }
 DEFAULT_SORT = "impact"
+#: what a bulk queue may touch: a file already on the queue must not be put there twice.
+_ACTIONABLE = "needs_work = 1 AND enqueued_at IS NULL"
 
 #: Bump when the stored decision or the size estimate changes shape. A row computed by an older
 #: formula is re-probed by the next ordinary scan instead of being trusted as cache — otherwise a
@@ -359,10 +361,10 @@ class LibraryIndex:
         limit: int = 200,
     ) -> list[tuple[str, str]]:
         """(path, app) for every row matching the filters — the 'select all matching' target.
-        Only rows that actually need work are ever returned; re-running a clean file is a no-op
-        that would still cost a probe."""
+        Only rows that need work and are not queued already are returned; re-running a clean file
+        is a no-op that would still cost a probe."""
         clause, params = self._where(q=q, app=app, status=status, reason=reason, root=root)
-        clause = f"{clause} AND needs_work = 1" if clause else " WHERE needs_work = 1"
+        clause = f"{clause} AND {_ACTIONABLE}" if clause else f" WHERE {_ACTIONABLE}"
         order = _SORTS[DEFAULT_SORT]
         rows = self.db.execute(
             f"SELECT path, app FROM library_files{clause} ORDER BY {order}, path ASC LIMIT ?",
@@ -381,12 +383,12 @@ class LibraryIndex:
     ) -> dict[str, int]:
         """What "select all matching" would actually queue, for the same filters the table shows.
 
-        Scoped to ``needs_work`` rows exactly like :meth:`paths_matching`, so the number the
+        Scoped exactly like :meth:`paths_matching`, so the number the
         confirmation quotes is the number of files that will be rewritten — not the row count,
         which includes clean and errored files the bulk enqueue skips.
         """
         clause, params = self._where(q=q, app=app, status=status, reason=reason, root=root)
-        clause = f"{clause} AND needs_work = 1" if clause else " WHERE needs_work = 1"
+        clause = f"{clause} AND {_ACTIONABLE}" if clause else f" WHERE {_ACTIONABLE}"
         r = self.db.execute(
             "SELECT COUNT(*) n, COALESCE(SUM(delta_bytes),0) delta,"
             " COALESCE(SUM(CASE WHEN delta_known=0 THEN 1 ELSE 0 END),0) unknown"

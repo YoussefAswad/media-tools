@@ -1,45 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ job.label or job.id }} — job{% endblock %}
+{% block nav_jobs %}active{% endblock %}
+{% block title %}{{ title }} — Media Orchestrator{% endblock %}
 {% block content %}
-<p><a href="/jobs">← back</a></p>
-<section class="card">
-  <h2>{{ job.label or job.id }}</h2>
-  <p>
-    <span class="badge {{ job.status }}">{{ job.status }}</span>
-    <span class="muted">kind={{ job.kind }} · attempts={{ job.attempts }} · updated {{ job.updated_at.replace("T"," ") }}</span>
-  </p>
-  {% if job.error %}<pre class="err">{{ job.error }}</pre>{% endif %}
-  <div class="row-actions">
-    {% if job.status in ("dead", "failed", "canceled") %}
-      <form method="post" action="/jobs/{{ job.id }}/retry"><button>retry</button></form>
-    {% elif job.status == "queued" %}
-      <form method="post" action="/jobs/{{ job.id }}/cancel"><button class="ghost">cancel</button></form>
-    {% endif %}
-    <form method="post" action="/jobs/{{ job.id }}/delete"
-          onsubmit="return confirm('Remove this job from history?')">
-      <button class="ghost danger">remove from history</button>
-    </form>
-  </div>
-</section>
-<section class="card">
-  <h2>What this job changed</h2>
-  {% if not actions %}<p class="muted">No actions recorded.</p>{% else %}
-  <table class="actions">
-    <thead><tr><th>When</th><th>Tool</th><th>Action</th><th>Result</th><th>Elapsed</th><th>Change</th><th>File</th></tr></thead>
-    <tbody>
-    {% for a in actions %}
-      <tr>
-        <td class="muted nowrap">{{ a.ts.replace("T"," ") }}</td>
-        <td>{{ a.tool }}</td>
-        <td>{{ a.action }}</td>
-        <td><span class="badge {{ a.result }}">{{ a.result }}</span></td>
-        <td class="muted nowrap">{{ a.elapsed or "—" }}</td>
-        <td class="change">{{ a.change or "—" }}</td>
-        <td class="path" title="{{ a.path or '' }}">{{ a.file }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</section>
+<div class="page-head"><div><h1>{{ title }}</h1><p><a class="back" href="/jobs">Back to Activity</a></p></div></div>
+<div data-src="/ui/jobs/{{ job.id }}" data-interval="4000">{% include "_job.html" %}</div>
 {% endblock %}

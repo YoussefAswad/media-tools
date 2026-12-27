@@ -2,68 +2,65 @@
 {% block nav_lib %}active{% endblock %}
 {% block title %}Library — Media Orchestrator{% endblock %}
 {% block content %}
-<div class="summary lib" data-src="/ui/library-summary" data-interval="5000">Loading…</div>
+<div class="page-head"><div><h1>Library</h1><p>Files already on the disk, and what could be cleaned up in them</p></div></div>
+
+<section class="card">
+  <div data-src="/ui/library-summary" data-interval="5000"><p class="muted">Loading…</p></div>
+  {# with nothing indexed there is one useful thing to do here, so it starts open #}
+  <details class="fold" id="scan-panel"{{ " open" if first_run }}>
+    <summary>Scan the library</summary>
+    {% if roots %}
+    <p class="muted">Scanning only looks, it never changes a file. New downloads wait while it runs, and a first scan can take an hour or more. After that only new and changed files are read.</p>
+    <form method="post" action="/library/scan" class="stack">
+      <label class="wide">Where
+        <input name="root" list="scan-roots" placeholder="The whole library, or type a folder"></label>
+      <datalist id="scan-roots">{% for r in roots %}<option value="{{ r.path }}">{{ "Movies" if r.app == "radarr" else "Episodes" }}</option>{% endfor %}</datalist>
+      <label class="pick wide"><input type="checkbox" name="full" value="1"> <span>Read every file again, even unchanged ones</span></label>
+      <button class="btn wide">Start scan</button>
+    </form>
+    {% elif not enabled %}
+    <p class="bad">The library is switched off. Set <code>library.enabled: true</code> in <a href="/config">Settings</a>.</p>
+    {% else %}
+    <p class="bad">No folders to scan. Add them under <code>library.roots</code> in <a href="/config">Settings</a>.</p>
+    {% endif %}
+  </details>
+</section>
 
 <div class="toolbar">
-  <input type="search" id="search" placeholder="Search library… (path or filename)" autocomplete="off">
-  <div class="filters" id="app-filter" role="group" aria-label="Filter by app">
+  <input type="search" id="search" placeholder="Search by file or folder" aria-label="Search" autocomplete="off">
+  <div class="filters" id="app-filter" role="group" aria-label="Kind">
     <button data-app="" class="chip active">All</button>
-    <button data-app="radarr" class="chip">🎬 Movies</button>
-    <button data-app="sonarr" class="chip">📺 Episodes</button>
+    <button data-app="radarr" class="chip">Movies</button>
+    <button data-app="sonarr" class="chip">Episodes</button>
   </div>
-  <div class="filters" id="lib-status" role="group" aria-label="Filter by state">
-    <button data-status="needs" class="chip active">Needs work</button>
-    <button data-status="" class="chip">Everything</button>
-    <button data-status="clean" class="chip">Clean</button>
-    <button data-status="done" class="chip">Pruned</button>
-    <button data-status="queued" class="chip">Queued</button>
-    <button data-status="error" class="chip">Errors</button>
+  <div class="picker">
+    <label class="wide">Show
+      <select id="lib-status" name="status" autocomplete="off">
+        <option value="needs">To clean up</option>
+        <option value="">Everything</option>
+        <option value="queued">Waiting in Activity</option>
+        <option value="done">Already cleaned up</option>
+        <option value="clean">Fine as they are</option>
+        <option value="error">Could not be read</option>
+      </select></label>
+    <label>Change
+      <select id="lib-reason" name="reason" autocomplete="off">
+        <option value="">Any</option>
+        <option value="subs">Remove subtitles</option>
+        <option value="audio">Convert audio</option>
+        <option value="audiolang">Remove audio</option>
+        <option value="remux">Repackage as MKV</option>
+        <option value="compat">Fix the compatible track</option>
+      </select></label>
+    <label>Order
+      <select id="lib-sort" name="sort" autocomplete="off">
+        <option value="impact">Most space saved</option>
+        <option value="size">Largest</option>
+        <option value="name">Name</option>
+        <option value="scanned">Last checked</option>
+      </select></label>
   </div>
-  <div class="filters" id="lib-reason" role="group" aria-label="Filter by change type">
-    <button data-reason="" class="chip active">Any change</button>
-    <button data-reason="subs" class="chip">Subtitles</button>
-    <button data-reason="audio" class="chip">Re-encode</button>
-    <button data-reason="audiolang" class="chip" title="Audio tracks the language filter would drop">Audio drop</button>
-    <button data-reason="remux" class="chip">Not MKV</button>
-    <button data-reason="compat" class="chip" title="A duplicate AC-3 compat track to drop, or the default flag to move onto it">Compat track</button>
-  </div>
-  <button class="ghost" type="button" id="lib-refresh">Refresh</button>
-  <button class="ghost" type="button" id="scan-toggle" aria-expanded="{{ 'true' if first_run else 'false' }}"
-          aria-controls="scan-panel">Scan…</button>
 </div>
-
-<section class="card" id="scan-panel" {{ "" if first_run else "hidden" }}>
-  <h2>Scan library <span class="muted">— read-only: probe + decide, nothing is rewritten</span></h2>
-  <form method="post" action="/library/scan" class="entry-form">
-    <label class="wide">Folder
-      <input name="root" placeholder="blank = every configured root, e.g. /data/anime/Frieren">
-    </label>
-    <label class="check">
-      <input type="checkbox" name="full" value="1"> Re-probe unchanged files
-    </label>
-    <div class="row-actions"><button type="submit">Start scan</button></div>
-  </form>
-  <p class="muted">
-    Each file costs an mkvmerge + a few ffprobe calls and the scan runs on the single worker, so a
-    full library takes a while and imports queue behind it. Unchanged files are skipped on a
-    re-scan, and pausing the worker stops a scan within a few seconds.
-  </p>
-  {% if roots %}
-  <table class="roots">
-    <thead><tr><th>Root</th><th>Re-runs as</th></tr></thead>
-    <tbody>
-      {% for r in roots %}
-      <tr><td><code>{{ r.path }}</code></td><td>{{ "🎬 Radarr" if r.app == "radarr" else "📺 Sonarr" }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% elif not enabled %}
-  <p class="err">Library indexing is off. Set <code>library.enabled: true</code> in the config.</p>
-  {% else %}
-  <p class="err">No library roots. Set <code>library.roots</code>, or give each arr instance a
-  <code>local_media_root</code> / <code>media_root</code> in the config.</p>
-  {% endif %}
-</section>
 
 <form method="post" action="/library/enqueue" id="library-form">
   <input type="hidden" name="select_all" id="lib-flag-all" value="">
@@ -72,17 +69,14 @@
   <input type="hidden" name="status" id="lib-flag-status" value="">
   <input type="hidden" name="reason" id="lib-flag-reason" value="">
   <section class="card">
-    <div class="card-head">
-      <h2>Files <span class="muted" id="lib-selcount">— nothing selected</span></h2>
-      <div class="row-actions">
-        <button type="button" class="ghost" id="lib-clear" hidden>Clear selection</button>
-        <button type="submit" class="ghost" id="lib-all">Select all matching</button>
-        <button type="submit" id="lib-queue" disabled>Queue selected</button>
-      </div>
-    </div>
+    <h2>Files</h2>
     <div id="library-panel" data-src="/ui/library" data-interval="0" data-searchable data-paged
-         data-sortable data-chip-filters="lib-status,lib-reason">Loading…</div>
+         data-chip-filters="lib-status,lib-reason,lib-sort"><p class="muted">Loading…</p></div>
   </section>
+  <div class="selbar" id="lib-bar" hidden>
+    <button type="button" class="btn plain" id="lib-clear">Clear</button>
+    <button type="submit" class="btn" id="lib-queue">Clean up</button>
+  </div>
 </form>
 {% endblock %}
 {% block scripts %}<script src="/static/library.js"></script>{% endblock %}

@@ -1,0 +1,6 @@
+{% if rows %}
+{% include "_done_rows.html" %}
+{% include "_pager.html" %}
+{% else %}
+<p class="muted">{{ "Nothing finished matches." if narrowed else "Nothing processed yet." }}</p>
+{% endif %}

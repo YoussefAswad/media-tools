@@ -104,6 +104,15 @@ def test_index_paths_matching_only_returns_work(tmp_path) -> None:
     assert index.paths_matching(limit=0) == []
 
 
+def test_a_file_already_waiting_is_not_offered_again(tmp_path) -> None:
+    index = _services(tmp_path, tmp_path / "lib").library
+    for name in ("a", "b"):
+        index.upsert(_row(f"/lib/{name}.mkv", needs_work=1, reasons="subs"))
+    index.mark_enqueued(["/lib/a.mkv"])
+    assert index.paths_matching() == [("/lib/b.mkv", "radarr")]
+    assert index.actionable_totals()["count"] == 1
+
+
 def test_prune_missing_is_scoped_to_the_walked_roots(tmp_path) -> None:
     index = _services(tmp_path, tmp_path / "lib").library
     index.upsert(_row("/lib/a.mkv", scanned_at="2026-01-01T00:00:00+00:00"))

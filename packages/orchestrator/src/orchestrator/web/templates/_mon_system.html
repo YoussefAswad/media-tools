@@ -1,17 +1,12 @@
 {% from "_source_state.html" import panel %}
-{% set off %}System monitoring is off. Enable <code>monitoring.system</code> in Config
+{% set off %}System monitoring is off. Enable <code>monitoring.system</code> in Settings
   (reads the dashdot container's API).{% endset %}
-{% set unreachable %}dashdot unreachable at the configured URL — check
+{% set unreachable %}dashdot is not answering. Check
   <code>monitoring.system.url</code>.{% endset %}
 {% call panel(enabled, status, off, unreachable,
-              collecting_msg="Collecting system metrics…") %}
-<div class="summary sys">
-  {% for label, value, tone in tiles %}
-  <div class="tile {{ tone }}">
-    <div class="tile-value">{{ value }}</div>
-    <div class="tile-label">{{ label }}</div>
-  </div>
-  {% endfor %}
-</div>
-{% if cpu_model %}<div class="muted sys-cpu">{{ cpu_model }}</div>{% endif %}
+              collecting_msg="Reading the server…") %}
+<dl class="facts">
+  {% for r in rows %}<div><dt>{{ r.name }}</dt><dd>{% if r.tone %}<i class="dot {{ r.tone }}"></i>{% endif %}{{ r.text }}</dd></div>{% endfor %}
+</dl>
+{% if cpu_model %}<p class="muted note">{{ cpu_model }}</p>{% endif %}
 {% endcall %}

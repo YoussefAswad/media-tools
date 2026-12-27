@@ -1,0 +1,24 @@
+{% if jobs %}
+<section class="card alert" aria-label="Failed">
+  <h2>{{ count }} failed</h2>
+  <ul class="rows">
+    {% for j in jobs %}
+    <li>
+      <div class="line"><a class="name" href="/jobs/{{ j.id }}">{{ j.label }}</a><span class="muted nowrap">{{ j.when }}</span></div>
+      <p>Tried {{ j.tries }}. {{ j.error|truncate(240) }}</p>
+      <div class="btns">
+        <form method="post" action="/jobs/{{ j.id }}/retry"><button class="btn plain" aria-label="Try {{ j.label }} again">Try again</button></form>
+        <form method="post" action="/jobs/{{ j.id }}/delete" onsubmit="return confirm('Remove this from the list? The file itself is not touched.')"><button class="btn plain" aria-label="Remove {{ j.label }}">Remove</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if count > jobs|length %}<p>And {{ count - jobs|length }} more. Search to find one.</p>{% endif %}
+  {% if count > 1 %}
+  <div class="btns split">
+    <form method="post" action="/jobs/retry-dead" onsubmit="return confirm('Try every failed job again?')"><button class="btn">Try all again</button></form>
+    <form method="post" action="/jobs/clear-dead" onsubmit="return confirm('Remove every failed and cancelled job from the list? The files themselves are not touched.')"><button class="btn plain danger">Remove all</button></form>
+  </div>
+  {% endif %}
+</section>
+{% endif %}

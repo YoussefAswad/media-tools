@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
 from orchestrator.services import Services
-from orchestrator.util import human_bytes, kind_icon
+from orchestrator.util import human_bytes
 
 _HERE = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
@@ -41,7 +41,6 @@ def _size_filter(ctx: dict, value: object) -> str:
 
 TEMPLATES.env.filters["bytes"] = _bytes_filter
 TEMPLATES.env.filters["size"] = _size_filter
-TEMPLATES.env.filters["icon"] = kind_icon
 
 _basic = HTTPBasic(auto_error=False)
 
@@ -75,11 +74,6 @@ def back(request: Request, default: str) -> RedirectResponse:
     referer, so a crafted one cannot send the browser anywhere else."""
     path = urlsplit(request.headers.get("referer") or "").path
     return RedirectResponse(path if path in _RETURN_TO else default, status_code=303)
-
-
-def use_iec(units: str | None) -> bool:
-    """The unit toggle sends ``units=iec`` for the GiB/MiB (IEC) suffix form."""
-    return (units or "").lower() in ("iec", "binary", "gib")
 
 
 def require_ui_auth(

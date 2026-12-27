@@ -1,49 +1,46 @@
-"""The job queue: active/failed lists, the audit trail, and the worker controls."""
+"""Activity: what failed, what is running and waiting, and what each finished job did."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from orchestrator.queue import CANCELED, DEAD, FAILED, PROCESSING, QUEUED
+from orchestrator.queue import CANCELED, DEAD, DONE, FAILED, PROCESSING, QUEUED, Job
+from orchestrator.util import human_duration
 from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
-from orchestrator.web.presenters import app_filter, decorate
+from orchestrator.web.localtime import viewer_zone, when_label
+from orchestrator.web.outcomes import NOTHING, TOOL_WORDS, outcome, step_text
+from orchestrator.web.presenters import (
+    app_filter,
+    job_title,
+    pager,
+    running_row,
+    times,
+    waiting_note,
+)
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
+#: Lists are narrowed and counted in Python, over everything ``retention_days`` keeps.
+_ALL = 5000
+_WAITING_SHOWN = 10
+_FAILED_SHOWN = 20
+_HISTORY_SHOWN = 25
+
+
 @router.get("/jobs", response_class=HTMLResponse)
 def jobs_page(request: Request) -> HTMLResponse:
-    """The job queue: active/failed, recent actions, worker controls, search + filters."""
     return page(request, "jobs.html", {})
-
-
-@router.get("/ui/summary", response_class=HTMLResponse)
-def ui_summary(request: Request) -> HTMLResponse:
-    services = services_of(request)
-    jc = services.queue.counts()
-    ac = services.audit.counts()
-    tiles = [
-        ("Active", (jc.get("queued", 0) + jc.get("processing", 0)), "queued"),
-        ("Done", jc.get("done", 0), "ok"),
-        ("Dead", (jc.get("dead", 0) + jc.get("failed", 0) + jc.get("canceled", 0)), "fail"),
-        ("Pruned/changed", ac.get("ok", 0), "ok"),
-        ("Skipped", ac.get("skip", 0), "skip"),
-        ("Failed steps", ac.get("fail", 0), "fail"),
-    ]
-    return partial(request, "_summary.html", {"tiles": tiles})
 
 
 @router.get("/ui/worker", response_class=HTMLResponse)
 def ui_worker(request: Request) -> HTMLResponse:
-    q = services_of(request).queue
-    paused = q.is_paused()
-    counts = q.counts()
-    active = counts.get(QUEUED, 0) + counts.get(PROCESSING, 0)
-    return partial(
-        request,
-        "_worker.html",
-        {"paused": paused, "active": active, "safe": paused and active == 0},
-    )
+    queue = services_of(request).queue
+    counts = queue.counts()
+    return partial(request, "_worker.html", {
+        "paused": queue.is_paused(),
+        "running": counts.get(PROCESSING, 0), "waiting": counts.get(QUEUED, 0),
+    })
 
 
 @router.post("/worker/pause")
@@ -66,46 +63,109 @@ def jobs_retry_dead(request: Request) -> Response:
 
 @router.get("/ui/active", response_class=HTMLResponse)
 def ui_active(request: Request, q: str | None = None, app: str | None = None) -> HTMLResponse:
-    jobs = services_of(request).queue.list(statuses=(QUEUED, PROCESSING), q=q, limit=100)
-    return partial(
-        request, "_jobs.html", {"jobs": app_filter(jobs, app), "kind": "active"}
-    )
+    """What is running, then what is waiting in the order it will be picked up."""
+    queue, tz = services_of(request).queue, viewer_zone(request)
+    waiting = app_filter(
+        queue.list(statuses=(QUEUED,), q=q, limit=_ALL, oldest_first=True), app)
+    return partial(request, "_active.html", {
+        "running": [running_row(j) for j in
+                    app_filter(queue.list(statuses=(PROCESSING,), q=q), app)],
+        "waiting": [{"id": j.id, "label": job_title(j), "note": waiting_note(j, tz)}
+                    for j in waiting[:_WAITING_SHOWN]],
+        "more": max(0, len(waiting) - _WAITING_SHOWN),
+        "paused": queue.is_paused(), "narrowed": bool(q or app),
+    })
 
 
 @router.get("/ui/failed", response_class=HTMLResponse)
 def ui_failed(request: Request, q: str | None = None, app: str | None = None) -> HTMLResponse:
-    jobs = services_of(request).queue.list(statuses=(FAILED, DEAD, CANCELED), q=q, limit=100)
-    return partial(
-        request, "_jobs.html", {"jobs": app_filter(jobs, app), "kind": "failed"}
-    )
+    """Jobs that gave up, or nothing at all: an empty panel takes no space."""
+    tz = viewer_zone(request)
+    jobs = app_filter(services_of(request).queue.list(
+        statuses=(FAILED, DEAD), q=q, limit=_ALL, by_update=True), app)
+    return partial(request, "_failed.html", {
+        "count": len(jobs),
+        "jobs": [{"id": j.id, "label": job_title(j), "tries": times(j.attempts),
+                  "error": (j.error or "No reason recorded").strip(),
+                  "when": when_label(j.updated_at, tz)} for j in jobs[:_FAILED_SHOWN]],
+    })
 
 
-@router.get("/ui/actions", response_class=HTMLResponse)
-def ui_actions(
+@router.get("/ui/history", response_class=HTMLResponse)
+def ui_history(
     request: Request,
     q: str | None = None,
     result: str | None = None,
     app: str | None = None,
-    limit: int = 80,
+    page: int = 1,
 ) -> HTMLResponse:
-    results = [result] if result in ("ok", "skip", "fail") else None
-    app = app if app in ("radarr", "sonarr") else None
-    limit = max(1, min(limit, 200))
-    actions = services_of(request).audit.recent(limit=limit, q=q, results=results, app=app)
-    return partial(
-        request, "_actions.html", {"actions": [decorate(a) for a in actions]}
-    )
+    """Finished jobs, one line each, in words. ``result`` narrows it to what changed a file,
+    what left it alone, or what went wrong partway."""
+    services, tz = services_of(request), viewer_zone(request)
+    jobs = app_filter(services.queue.list(
+        statuses=(DONE, CANCELED), q=q, limit=_ALL, by_update=True), app)
+    first = (max(1, page) - 1) * _HISTORY_SHOWN
+    # the sentences are only needed for the page shown, unless they decide what is on it
+    look_at = jobs if result else jobs[first : first + _HISTORY_SHOWN]
+    actions = services.audit.for_jobs([j.id for j in look_at])
+    rows = []
+    for job in look_at:
+        kind, text = _result(job, actions.get(job.id, []))
+        if not result or kind == result:
+            rows.append({"id": job.id, "label": job_title(job), "text": text,
+                         "failed": kind == "problem", "when": when_label(job.updated_at, tz)})
+    total = len(rows) if result else len(jobs)
+    if result:
+        rows = rows[first : first + _HISTORY_SHOWN]
+    return partial(request, "_history.html", {
+        "rows": rows, "narrowed": bool(q or app or result),
+        "pager": pager(page, _HISTORY_SHOWN, total),
+    })
+
+
+def _result(job: Job, actions: list[dict]) -> tuple[str, str]:
+    if job.status == CANCELED:
+        return "same", "Cancelled"
+    text, failed = outcome(actions)
+    if failed:
+        return "problem", text
+    return ("same" if text == NOTHING else "changed"), text
+
+
+def _job_view(request: Request, job_id: str) -> dict:
+    services, tz = services_of(request), viewer_zone(request)
+    job = services.queue.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    actions = services.audit.for_job(job_id)
+    words = {
+        QUEUED: waiting_note(job, tz) or "Waiting its turn",
+        PROCESSING: "Working on it now",
+        DONE: _result(job, actions)[1],
+        CANCELED: "Cancelled",
+    }
+    return {
+        "job": job, "title": job_title(job), "words": words.get(job.status, "Failed"),
+        "over": job.status in (DEAD, FAILED), "running": running_row(job),
+        "added": when_label(job.created_at, tz), "updated": when_label(job.updated_at, tz),
+        "tries": times(job.attempts) if job.attempts else "Not yet",
+        "steps": [
+            {"name": TOOL_WORDS.get(a["tool"], a["tool"]), "text": step_text(a),
+             "result": a["result"], "when": when_label(a["ts"], tz),
+             "took": human_duration(a.get("duration_ms")), "path": a["path"]}
+            for a in actions
+        ],
+    }
 
 
 @router.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: str) -> HTMLResponse:
-    services = services_of(request)
-    job = services.queue.get(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="job not found")
-    actions = [decorate(a) for a in services.audit.for_job(job_id)]
-    return page(request, "job_detail.html", {"job": job, "actions": actions}
-    )
+    return page(request, "job_detail.html", _job_view(request, job_id))
+
+
+@router.get("/ui/jobs/{job_id}", response_class=HTMLResponse)
+def ui_job(request: Request, job_id: str) -> HTMLResponse:
+    return partial(request, "_job.html", _job_view(request, job_id))
 
 
 @router.post("/jobs/{job_id}/retry")

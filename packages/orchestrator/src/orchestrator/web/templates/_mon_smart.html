@@ -1,27 +1,15 @@
 {% from "_source_state.html" import panel %}
-{% set off %}SMART monitoring is off. Enable <code>monitoring.smart</code> in Config
+{% set off %}Drive health is not being read. Enable <code>monitoring.smart</code> in Settings
   (reads the Scrutiny container's API).{% endset %}
-{% set unreachable %}Scrutiny unreachable at the configured URL — check
+{% set unreachable %}Scrutiny is not answering. Check
   <code>monitoring.smart.url</code>.{% endset %}
 {% call panel(enabled, status, off, unreachable, empty=not rows,
               empty_msg="No drives reported by Scrutiny yet (its collector may not have run).",
-              collecting_msg="Collecting SMART data…") %}
-<table class="actions">
-  <thead>
-    <tr><th>Drive</th><th>Model</th><th>Health</th><th>Temp</th><th>Power-on</th></tr>
-  </thead>
-  <tbody>
-    {% for r in rows %}
-    <tr>
-      <td class="nowrap">{{ r.name }}</td>
-      <td class="path">{{ r.model }}</td>
-      <td><span class="badge {{ r.tone }}">{{ r.health }}</span></td>
-      <td class="nowrap">
-        {% if r.temp_tone %}<span class="badge {{ r.temp_tone }}">{{ r.temp }}</span>{% else %}{{ r.temp }}{% endif %}
-      </td>
-      <td class="nowrap muted">{{ r.age }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+              collecting_msg="Reading the drives…") %}
+<ul class="rows">
+  {% for r in rows %}
+  <li><div class="line"><span class="name">{{ r.name }}</span><span class="nowrap"><i class="dot {{ r.tone }}"></i>{{ r.health }}</span></div>
+    <p class="muted">{{ r.model }}{% if r.facts %}. {{ r.facts }}{% endif %}</p></li>
+  {% endfor %}
+</ul>
 {% endcall %}

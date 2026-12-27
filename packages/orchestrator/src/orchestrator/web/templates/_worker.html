@@ -1,19 +1,11 @@
-<div class="worker-status">
-  {% if paused %}
-    <span class="badge warn">⏸ Paused</span>
-    {% if safe %}
-      <span class="badge ok">✓ idle — safe to redeploy</span>
-    {% else %}
-      <span class="badge">draining… {{ active }} active</span>
-    {% endif %}
-        <form method="post" action="/worker/resume">
-      <button class="ghost">Resume worker</button>
-    </form>
-  {% else %}
-    <span class="badge ok">▶ Running</span>
-        <form method="post" action="/worker/pause"
-          onsubmit="return confirm('Pause the worker? In-flight jobs finish; no new jobs start.')">
-      <button class="ghost">Pause worker</button>
-    </form>
-  {% endif %}
+<div>
+  <h1>Activity</h1>
+  <p>{% if paused %}Paused{% if running %}, finishing the current file{% endif %}{% elif running %}Working{% else %}Idle{% endif %}{% if waiting %}, {{ waiting }} waiting{% endif %}</p>
 </div>
+{% if paused %}
+<form method="post" action="/worker/resume"><button class="btn">Resume</button></form>
+{% else %}
+<form method="post" action="/worker/pause"
+      onsubmit="return confirm('Pause processing? The current file finishes, and nothing new starts until you resume.')">
+  <button class="btn plain">Pause</button></form>
+{% endif %}

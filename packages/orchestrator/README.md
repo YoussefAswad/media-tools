@@ -39,9 +39,8 @@ panel on its own interval and swaps its `innerHTML`, preserving scroll position.
 | `data-ranged` | panel | append `range`, or `start`/`end` from the date inputs |
 | `data-unit-aware` | panel | append `units` (`si` or `iec`, remembered per browser; absent = the plan's own unit) |
 | `data-paged` | panel | append `page`; `[data-page]` children inside the panel set it |
-| `data-chip-filters` | panel | comma-separated `.filters` group ids — every non-empty `data-*` on each group's active chip becomes a query param |
+| `data-chip-filters` | panel | comma-separated ids of `.filters` groups (every non-empty `data-*` on the active chip becomes a query param) or of `<select>`s (`name` and value) |
 | `data-key` | a `<details>` in a panel | keeps it open across a swap |
-| `data-countdown-for` | a label | mirrors that panel's poll cycle as "refresh in Ns" |
 
 Adding a filter dimension therefore needs no JavaScript: add a `.filters` group with an id, give
 its chips `data-<name>="<value>"`, and name the group in the panel's `data-chip-filters`. The
@@ -51,7 +50,7 @@ Things worth knowing:
 
 - **Timed refreshes stop while the page is hidden**, and skip a panel whose form field has focus.
 
-- **The panel with `data-interval="0"` is deliberate.** The Library table must not swap itself
-  out from under a selection, so it refreshes only when asked.
+- **The Library list has `data-interval="0"` on purpose.** It must not move under someone picking
+  files, so `library.js` refreshes it only while nothing is picked or open.
 - **A panel's `_onSwap` hook** lets a page-specific script re-apply state the innerHTML swap
   wiped (`library.js` uses it to restore checkboxes after paging).

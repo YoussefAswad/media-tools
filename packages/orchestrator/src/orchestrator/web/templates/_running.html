@@ -1,0 +1,9 @@
+{# Jobs being worked on now. Takes `running`, a list of presenters.running_row. #}
+{% for j in running %}
+<div class="line"><a class="name" href="/jobs/{{ j.id }}">{{ j.label }}</a>
+  {% if j.progress is not none %}<span class="muted">{{ j.progress|round|int }}%</span>{% endif %}</div>
+{% if j.progress is not none %}
+<div class="meter" role="progressbar" aria-label="{{ j.label }}" aria-valuenow="{{ j.progress|round|int }}" aria-valuemin="0" aria-valuemax="100"><i class="busy" style="width: {{ j.progress }}%"></i></div>
+{% endif %}
+<p class="muted">{{ j.step }}{% if j.note %}, {{ j.note }}{% endif %}</p>
+{% endfor %}

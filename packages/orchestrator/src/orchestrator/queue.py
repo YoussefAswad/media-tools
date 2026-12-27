@@ -86,6 +86,8 @@ class Job:
     updated_at: str
     progress: float | None = None
     progress_note: str | None = None
+    #: a waiting job is not picked up before this moment (a retry's pause, or too little space)
+    not_before: str | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Job:
@@ -103,6 +105,7 @@ class Job:
             updated_at=row["updated_at"],
             progress=row["progress"] if "progress" in keys else None,
             progress_note=row["progress_note"] if "progress_note" in keys else None,
+            not_before=row["not_before"] if "not_before" in keys else None,
         )
 
 
@@ -317,7 +320,10 @@ class JobQueue:
         q: str | None = None,
         limit: int = 100,
         oldest_first: bool = False,
+        by_update: bool = False,
     ) -> list[Job]:
+        """Newest first unless told otherwise. ``by_update`` orders by when a job last changed,
+        which for a finished one is when it finished."""
         where: list[str] = []
         params: list = []
         if statuses:
@@ -328,8 +334,9 @@ class JobQueue:
             params.extend([f"%{q}%", f"%{q}%"])
         clause = (" WHERE " + " AND ".join(where)) if where else ""
         order = "ASC" if oldest_first else "DESC"
+        column = "updated_at" if by_update else "created_at"
         rows = self.db.execute(
-            f"SELECT * FROM jobs{clause} ORDER BY created_at {order} LIMIT ?",
+            f"SELECT * FROM jobs{clause} ORDER BY {column} {order} LIMIT ?",
             (*params, limit),
         ).fetchall()
         return [Job.from_row(r) for r in rows]

@@ -1,4 +1,4 @@
-{% from "_net_parts.html" import headline with context %}
+{% from "_net_parts.html" import day_chart, headline with context %}
 {% if v.stale %}
 <section class="card alert">
   <h2>This period is {{ v.age_days }} days old</h2>
@@ -15,16 +15,7 @@
 <section class="card">
   <h2>{% if not v.current %}{% if v.since %}{{ v.since }} to {{ v.until }}{% else %}All time{% endif %}{% elif v.limit %}Your plan{% else %}Used so far{% endif %}</h2>
   {{ headline(v) }}
-  {% if chart.bars %}
-  <div class="days" role="img" aria-label="Use per {{ 'week' if chart.weekly else 'day' }}. Most: {{ chart.busiest.bytes|size }} on {{ chart.busiest.day }}.">
-    {% for b in chart.bars %}<span data-read="{{ b.day }}: {{ b.bytes|size }}" title="{{ b.day }}: {{ b.bytes|size }}"><i class="{{ 'over' if b.over }}" style="height: {{ b.height }}%"></i></span>{% endfor %}
-  </div>
-  <div class="line axis"><span>{{ chart.bars[0].day }}</span>{% if chart.over_from %}<span class="bad">over from {{ chart.over_from }}</span>{% endif %}<span>{{ 'Today' if v.current else chart.bars[-1].day }}</span></div>
-  <p class="muted" data-readout>Most in a {{ 'week' if chart.weekly else 'day' }}: {{ chart.busiest.bytes|size }}, {{ chart.busiest.day }}</p>
-  <details class="fold" data-key="days"><summary>Show as a list</summary>
-    <dl class="facts">{% for b in chart.bars|reverse %}<div><dt>{{ b.day }}</dt><dd>{{ b.bytes|size }}</dd></div>{% endfor %}</dl>
-  </details>
-  {% endif %}
+  {{ day_chart(chart, 'Today' if v.current else none) }}
   {% if v.boundary %}
   <p class="muted note">
     {% if v.boundary.exact %}Renewed on {{ v.boundary.renewed }}, and that day is split at exactly that moment.

@@ -16,10 +16,6 @@ KIND_ICONS = {
 }
 
 
-def kind_icon(kind: str | None) -> str:
-    return KIND_ICONS.get((kind or "").lower(), "📦")
-
-
 def human_duration(ms: int | float | None) -> str:
     """Milliseconds -> a compact elapsed string: '820ms', '4.2s', '1m 12s', '2h 05m'. Empty
     for a missing value (old rows recorded before durations were tracked)."""
@@ -180,15 +176,3 @@ def parse_moment(text: str | None) -> str | None:
     if _DATE_RE.match(v):
         return f"{v}T00:00:00+00:00"
     return None
-
-
-def range_bounds(
-    key: str | None, start: str | None, end: str | None
-) -> tuple[str | None, str | None]:
-    """Resolve time-frame bounds. An explicit start/end date (YYYY-MM-DD) wins over the preset
-    range key; a lone start or end makes an open-ended range."""
-    s = start if start and _DATE_RE.match(start) else None
-    e = end if end and _DATE_RE.match(end) else None
-    if s or e:
-        return (f"{s}T00:00:00+00:00" if s else None), (f"{e}T23:59:59+00:00" if e else None)
-    return parse_range(key)
