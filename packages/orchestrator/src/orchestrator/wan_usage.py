@@ -88,6 +88,10 @@ _WAN_COUNTERS_ADDED: dict[str, str] = {}
 #: that may have wrapped meanwhile.
 _CURSOR_TTL = _dt.timedelta(days=7)
 
+#: How long a device may drop out of the host table and still be credited with traffic at the full
+#: line rate for that time. Covers the brief flapping the router does to devices that are online.
+_FLAP_GRACE_S = 600.0
+
 #: One stored counter: (rx, tx, seen_at ISO stamp).
 _Counter = tuple[int, int, str]
 
@@ -214,6 +218,7 @@ class WanUsage:
             for r in self.db.execute("SELECT mac, rx, tx, seen_at FROM wan_counters"):
                 stored.setdefault(r["mac"], []).append((r["rx"], r["tx"], r["seen_at"]))
             cold = not stored
+            last_poll = max((c[2] for cs in stored.values() for c in cs), default="")
             counted_rx = counted_tx = resets = rejected = baselined = duplicates = 0
 
             for mac, rows in by_mac.items():
@@ -248,7 +253,7 @@ class WanUsage:
                                 dev.host, mac, dev.rx, dev.tx,
                             )
                     if d_rx or d_tx:
-                        allowance = _allowance(prev, stamp, link_max_bytes_s)
+                        allowance = _allowance(prev, stamp, link_max_bytes_s, last_poll)
                         if d_rx > allowance or d_tx > allowance:
                             log.warning(
                                 "wan: implausible delta for %s (%s): rx=%d tx=%d > %d — "
@@ -609,16 +614,27 @@ def _delta(dev: DeviceStats, prev: _Counter | None) -> tuple[int, int, str]:
 
 
 def _allowance(
-    prev: _Counter | None, now: _dt.datetime, link_max_bytes_s: int
+    prev: _Counter | None, now: _dt.datetime, link_max_bytes_s: int, last_poll: str = ""
 ) -> int:
-    """The most bytes the link could have carried since this device was last seen.
+    """The most bytes this device could have moved since it was last seen.
 
     Scaled by the real gap rather than the nominal poll interval, so a poll after the orchestrator
     was down for a day is not rejected as implausible.
+
+    But only while *we* were not looking. If other devices were being polled throughout
+    (``last_poll``), this one was off the router's table, i.e. off the network, and its absence
+    earns it nothing beyond :data:`_FLAP_GRACE_S`. Scaling by the absence alone let the TV box
+    return after five days with a counter 39 GB higher and have all of it believed, on a day the
+    whole house was sampled at 16 GB down.
     """
+    def since(iso: str) -> float:
+        return max(1.0, (now - _dt.datetime.fromisoformat(iso)).total_seconds())
+
     elapsed = 60.0
     if prev and prev[2]:
         with contextlib.suppress(ValueError):
-            elapsed = max(1.0, (now - _dt.datetime.fromisoformat(prev[2])).total_seconds())
+            elapsed = since(prev[2])
+            if last_poll:
+                elapsed = min(elapsed, max(since(last_poll), _FLAP_GRACE_S))
     # A little headroom: the router's own sampling boundaries do not line up with our polls.
     return int(elapsed * link_max_bytes_s * 1.5) + 1_000_000

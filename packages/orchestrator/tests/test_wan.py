@@ -588,3 +588,33 @@ def test_a_day_with_a_sampling_gap_gets_no_verdict() -> None:
 
 def test_a_quiet_day_gets_no_verdict() -> None:
     assert reconcile("2026-09-20", 300_000_000, 100_000_000 / 60, _DAY, 60) is None
+
+
+def test_a_device_back_from_days_away_cannot_bring_a_mountain_with_it(usage: WanUsage) -> None:
+    """2026-12-01: the TV box returned after five days off the network with counters 30 GB and
+    9 GB higher. The bound had been growing for all five days, so it believed them — on a day the
+    whole house was sampled at 16 GB down. The router was being polled throughout, so the box
+    was not there to use anything."""
+    now = _T0
+    usage.apply([_dev(mac="TV", rx=1_000), _dev(mac="PC", rx=0)], link_max_bytes_s=LINK, now=now)
+    for _ in range(5):
+        now += _dt.timedelta(days=1)
+        usage.apply([_dev(mac="PC", rx=0)], link_max_bytes_s=LINK, now=now)
+    now += _dt.timedelta(seconds=60)
+    result = usage.apply(
+        [_dev(mac="TV", rx=30_010_000_000, tx=9_316_000_000), _dev(mac="PC", rx=0)],
+        link_max_bytes_s=LINK, now=now,
+    )
+    assert result.rejected == 1
+    assert usage.totals()["total"] == 0
+
+
+def test_a_device_that_drops_out_briefly_keeps_its_traffic(usage: WanUsage) -> None:
+    usage.apply([_dev(mac="TV", rx=0), _dev(mac="PC", rx=0)], link_max_bytes_s=LINK, now=_T0)
+    for m in (1, 2, 3, 4):
+        usage.apply([_dev(mac="PC", rx=0)], link_max_bytes_s=LINK,
+                    now=_T0 + _dt.timedelta(minutes=m))
+    result = usage.apply([_dev(mac="TV", rx=1_000_000_000), _dev(mac="PC", rx=0)],
+                         link_max_bytes_s=LINK, now=_T0 + _dt.timedelta(minutes=5))
+    assert result.rejected == 0
+    assert usage.totals()["downloaded"] == 1_000_000_000
