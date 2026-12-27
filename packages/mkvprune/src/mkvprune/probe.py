@@ -16,6 +16,7 @@ agree, failing loudly on any mismatch rather than guessing.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -172,7 +173,7 @@ class Track:
     sample_rate: int | None
     bit_rate: int | None
     profile: str | None
-    delay_ms: int  # container timestamp offset to re-apply on a re-encoded replacement
+    delay_ms: int  # container timestamp offset (informational: encodes bake it in)
 
     @property
     def audio_codec(self) -> str:
@@ -188,6 +189,9 @@ class ProbeResult:
     attachment_count: int
     mkvmerge_json: dict[str, Any] = field(repr=False, default_factory=dict)
     ffprobe_json: dict[str, Any] = field(repr=False, default_factory=dict)
+    #: Which file was probed (see :func:`file_identity`), taken *before* reading it, so placement
+    #: can refuse to overwrite a different file that has since appeared at the same path.
+    identity: tuple[int, int, int] | None = None
 
     def by_kind(self, kind: str) -> list[Track]:
         return [t for t in self.tracks if t.kind == kind]
@@ -243,8 +247,18 @@ def _describe_sides(mkv_tracks: list[dict[str, Any]], ff_real: list[dict[str, An
     return "\n".join(lines)
 
 
+def file_identity(path: str) -> tuple[int, int, int] | None:
+    """(inode, size, mtime_ns) — enough to tell "the file I read" from "a replacement"."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
 def probe(path: str, *, verbose: bool = False) -> ProbeResult:
     """Probe ``path`` and return a reconciled model, or raise ProbeError."""
+    identity = file_identity(path)
     mkv = run_json(["mkvmerge", "-J", path], verbose=verbose)
     # Full stream fields (channels, layout, colour identification, etc.).
     ff = run_json(
@@ -356,4 +370,5 @@ def probe(path: str, *, verbose: bool = False) -> ProbeResult:
         attachment_count=len(mkv.get("attachments", [])),
         mkvmerge_json=mkv,
         ffprobe_json=ff,
+        identity=identity,
     )

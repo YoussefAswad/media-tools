@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 from collections.abc import Callable
 from typing import Any, NoReturn
@@ -38,6 +39,10 @@ _STABLE_VIDEO_PROP_KEYS = ("codec_id", "uid", "pixel_dimensions", "default_durat
 # subtler than that. 0.01% leaves 10x margin under it and 10x over the widest representation
 # drift measured here (2997/100 vs 30000/1001, 1.0e-5).
 _FRAME_RATE_TOLERANCE = 1e-4
+
+# How far a re-encoded track may end from its source. Codec framing moves the end by tens of
+# milliseconds; a second is well clear of that and still far below an audible loss of content.
+_AUDIO_END_TOLERANCE_S = 1.0
 
 # Muxer-side chatter from the throwaway `-f null` output, not a defect in the file being
 # checked. TrueHD frames are 1/1200s apart while Matroska stores whole-millisecond
@@ -116,6 +121,56 @@ def _check_duration(src: ProbeResult, out: ProbeResult) -> None:
     delta = abs(out.duration_s - src.duration_s)
     if delta > 1.0 and delta > 0.005 * src.duration_s:
         _fail("duration", f"{src.duration_s:.3f}s", f"{out.duration_s:.3f}s")
+
+
+def _track_end_s(pr: ProbeResult, stream_index: int, *, verbose: bool = False) -> float | None:
+    """When the last packet of one stream ends, in seconds, or None if it cannot be read.
+
+    Reads only the last minute first, which is a seek rather than a pass over a 30 GB file. A
+    track that legitimately stops earlier has no packets there and gets the full read.
+    """
+    windows = [[]]
+    if pr.duration_s and pr.duration_s > 120:
+        windows.insert(0, ["-read_intervals", f"{pr.duration_s - 60:.3f}%"])
+    for window in windows:
+        res = run(
+            ["ffprobe", "-v", "quiet", *window, "-select_streams", str(stream_index),
+             "-show_entries", "packet=pts_time,duration_time", "-of", "json", pr.path],
+            capture=True, verbose=verbose,
+        )
+        with contextlib.suppress(ValueError):
+            ends = []
+            for p in (json.loads(res.stdout or "{}").get("packets") or []):
+                with contextlib.suppress(KeyError, ValueError):
+                    ends.append(float(p["pts_time"]) + float(p.get("duration_time") or 0))
+            if ends:
+                return max(ends)
+    return None
+
+
+def _check_encoded_audio(
+    src: ProbeResult, out: ProbeResult, plan: MuxPlan, *, verbose: bool = False
+) -> None:
+    """Every re-encoded track must end where its source track ends.
+
+    The container duration cannot show this: the video keeps it at full length however short
+    the audio is, so an encode cut off after a few minutes passed every other check and
+    replaced the original.
+    """
+    planned = [ot for ot in plan.output_tracks if ot.kind == "audio"]
+    for ot, got in zip(planned, out.audio, strict=True):
+        if ot.file_index == 0 or ot.source is None:
+            continue  # copied bit-exact from the source, not encoded
+        want_end = _track_end_s(src, ot.source.ffprobe_index, verbose=verbose)
+        if want_end is None:
+            continue  # the source cannot say, so there is nothing to hold the output to
+        got_end = _track_end_s(out, got.ffprobe_index, verbose=verbose)
+        if got_end is None or abs(got_end - want_end) > _AUDIO_END_TOLERANCE_S:
+            _fail(
+                f"audio track {ot.source.mkv_id} end",
+                f"{want_end:.3f}s",
+                "no packets" if got_end is None else f"{got_end:.3f}s",
+            )
 
 
 def _parse_frame_rate(value: Any) -> float | None:
@@ -330,6 +385,7 @@ def verify_output(
 
     _check_counts(out, plan)
     _check_duration(src, out)
+    _check_encoded_audio(src, out, plan, verbose=verbose)
     _check_video(src, out)
     _check_dv_hdr(src, out)
     _check_chapters_attachments(src, out)

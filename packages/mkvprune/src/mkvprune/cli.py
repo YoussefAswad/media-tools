@@ -655,7 +655,8 @@ def verify_and_finalize(
     print("  verification passed.")
 
     dest = finalize_output(
-        plan.output_path, input_path, keep_original=args.keep_original
+        plan.output_path, input_path, keep_original=args.keep_original,
+        source_identity=pr.identity,
     )
     # The temp mux is now consumed (moved); drop it from the cleanup list.
     if plan.output_path in _INTERMEDIATES:

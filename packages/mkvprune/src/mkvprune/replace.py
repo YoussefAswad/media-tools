@@ -6,8 +6,10 @@ import os
 import shutil
 import stat
 import tempfile
+from collections.abc import Callable
 
 from mkvprune.errors import MkvPruneError
+from mkvprune.probe import file_identity
 
 
 def output_dest_path(input_path: str, keep_original: bool) -> str:
@@ -66,9 +68,27 @@ def estimate_placement_bytes(src_size: int) -> int:
     return int(src_size * 1.15)
 
 
-def _place(tmp_path: str, dest_path: str) -> None:
-    """Move ``tmp_path`` to ``dest_path``, atomically where possible."""
+def _check_unchanged(input_path: str, expected: tuple[int, int, int] | None) -> None:
+    """Refuse to replace a file that is not the one that was probed.
+
+    A prune runs for minutes, and an arr can import an upgrade to the same filename meanwhile.
+    Overwriting it with a pruned copy of the *old* release loses the upgrade silently.
+    """
+    if expected is not None and file_identity(input_path) != expected:
+        raise MkvPruneError(
+            f"source changed while it was being processed: {input_path}\n"
+            "It was left untouched; run again to process the new file."
+        )
+
+
+def _place(tmp_path: str, dest_path: str, check: Callable[[], None]) -> None:
+    """Move ``tmp_path`` to ``dest_path``, atomically where possible.
+
+    ``check`` runs immediately before each swap. In the cross-filesystem case that is after
+    the copy, which can itself take minutes on a slow disk.
+    """
     dest_dir = os.path.dirname(os.path.abspath(dest_path)) or "."
+    check()
     if same_filesystem(tmp_path, dest_dir):
         os.replace(tmp_path, dest_path)
         return
@@ -80,6 +100,7 @@ def _place(tmp_path: str, dest_path: str) -> None:
         shutil.copyfile(tmp_path, staged)
         with open(staged, "rb") as f:
             os.fsync(f.fileno())
+        check()
         os.replace(staged, dest_path)
     except BaseException:
         _silent_remove(staged)
@@ -93,8 +114,13 @@ def finalize_output(
     *,
     keep_original: bool,
     preserve_meta: bool = True,
+    source_identity: tuple[int, int, int] | None = None,
 ) -> str:
-    """Place the verified temp file at its final destination and return that path."""
+    """Place the verified temp file at its final destination and return that path.
+
+    ``source_identity`` is the probed file's :func:`~mkvprune.probe.file_identity`; when given,
+    nothing is replaced or removed unless ``input_path`` is still that same file.
+    """
     dest = output_dest_path(input_path, keep_original)
     same_as_source = os.path.abspath(dest) == os.path.abspath(input_path)
 
@@ -103,7 +129,7 @@ def finalize_output(
         raise MkvPruneError(f"refusing to overwrite existing file: {dest}")
 
     src_stat = os.stat(input_path)
-    _place(tmp_path, dest)
+    _place(tmp_path, dest, lambda: _check_unchanged(input_path, source_identity))
 
     if preserve_meta:
         try:
@@ -114,6 +140,7 @@ def finalize_output(
 
     # Cross-format replace (e.g. mp4 -> mkv): the source is superseded by the new mkv.
     if not keep_original and not same_as_source:
+        _check_unchanged(input_path, source_identity)
         _silent_remove(input_path)
     return dest
 
