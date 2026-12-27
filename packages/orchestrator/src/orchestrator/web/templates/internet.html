@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_skel.html" import skel %}
 {% block nav_net %}active{% endblock %}
 {% block title %}Internet — Media Orchestrator{% endblock %}
 {% block content %}
@@ -24,24 +25,24 @@
 <div class="cols">
   <div>
     <div data-src="/ui/net-total" data-interval="60000" data-unit-aware data-chip-filters="period-filter">
-      <section class="card"><p class="muted">Loading…</p></section></div>
+      <section class="card">{{ skel(0, "chart") }}</section></div>
     <section class="card" id="who">
       <h2>Who used it</h2>
-      <div data-src="/ui/net-people" data-interval="60000" data-unit-aware data-chip-filters="period-filter"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/net-people" data-interval="60000" data-unit-aware data-chip-filters="period-filter">{{ skel(5) }}</div>
     </section>
     <section class="card" id="people">
       <h2>People and limits</h2>
-      <div data-src="/ui/net-setup" data-interval="0"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/net-setup" data-interval="0">{{ skel(5) }}</div>
     </section>
   </div>
   <div>
     <section class="card">
       <div class="card-head"><h2>Downloads</h2><a class="more" href="/downloads">All and history</a></div>
-      <div data-src="/ui/net-downloads" data-interval="60000" data-unit-aware data-chip-filters="period-filter"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/net-downloads" data-interval="60000" data-unit-aware data-chip-filters="period-filter">{{ skel(5) }}</div>
     </section>
     <section class="card" id="plan">
       <h2>Plan and renewals</h2>
-      <div data-src="/ui/net-periods" data-interval="0"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/net-periods" data-interval="0">{{ skel(4) }}</div>
     </section>
     {% if wan_on %}
     <section class="card">

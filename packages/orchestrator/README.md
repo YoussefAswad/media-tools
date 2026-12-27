@@ -52,5 +52,7 @@ Things worth knowing:
 
 - **The Library list has `data-interval="0"` on purpose.** It must not move under someone picking
   files, so `library.js` refreshes it only while nothing is picked or open.
+- **A panel starts as a skeleton** (`skel()` in `_skel.html`) and holds the height it had last time
+  (`heights.js`, in `localStorage` per page and screen width) until its first answer, so pages do not jump.
 - **A panel's `_onSwap` hook** lets a page-specific script re-apply state the innerHTML swap
   wiped (`library.js` uses it to restore checkboxes after paging).

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_skel.html" import skel %}
 {% block nav_mon %}active{% endblock %}
 {% block title %}System — Media Orchestrator{% endblock %}
 {% block content %}
 {% macro panel(title, src, seconds) %}
 <section class="card">
   <h2>{{ title }}</h2>
-  <div data-src="/ui/{{ src }}" data-interval="{{ seconds * 1000 }}"><p class="muted">Loading…</p></div>
+  <div data-src="/ui/{{ src }}" data-interval="{{ seconds * 1000 }}">{{ skel(4) }}</div>
 </section>
 {% endmacro %}
 <div data-src="/ui/mon-alerts" data-interval="10000"><div class="page-head"><h1>System</h1></div></div>
@@ -22,7 +23,7 @@
     <section class="card">
       <h2>Past alerts</h2>
       <details class="fold tight"><summary>Show the last 50</summary>
-        <div data-src="/ui/mon-events" data-interval="60000"><p class="muted">Loading…</p></div>
+        <div data-src="/ui/mon-events" data-interval="60000">{{ skel(5) }}</div>
       </details>
     </section>
   </div>

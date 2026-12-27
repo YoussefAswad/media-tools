@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_skel.html" import skel %}
 {% block nav_over %}active{% endblock %}
 {% block title %}Overview — Media Orchestrator{% endblock %}
 {% block content %}
@@ -10,21 +11,21 @@
   <div>
     <section class="card">
       <h2>Working on now</h2>
-      <div data-src="/ui/ov-now" data-interval="3000"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/ov-now" data-interval="3000">{{ skel(1) }}</div>
     </section>
     <section class="card">
       <div class="card-head"><h2>Recently processed</h2><a class="more" href="/jobs">All</a></div>
-      <div data-src="/ui/ov-recent" data-interval="10000"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/ov-recent" data-interval="10000">{{ skel(5) }}</div>
     </section>
   </div>
   <div>
     <section class="card">
       <div class="card-head"><h2>Internet</h2><a class="more" href="/internet">Details</a></div>
-      <div data-src="/ui/ov-internet" data-interval="60000" data-unit-aware><p class="muted">Loading…</p></div>
+      <div data-src="/ui/ov-internet" data-interval="60000" data-unit-aware>{{ skel(1, "chart") }}</div>
     </section>
     <section class="card">
       <div class="card-head"><h2>Server</h2><a class="more" href="/monitoring">Details</a></div>
-      <div data-src="/ui/ov-server" data-interval="30000"><p class="muted">Loading…</p></div>
+      <div data-src="/ui/ov-server" data-interval="30000">{{ skel(2) }}</div>
     </section>
   </div>
 </div>
