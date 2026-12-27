@@ -46,6 +46,26 @@ class ScrutinyClient:
             log.warning("scrutiny GET %s failed: %s", path, exc)
             return None
 
+    def _latest_reading_passed(self, wwn: str) -> bool:
+        """Whether the newest SMART reading passed outright, overruling a stale failed flag.
+
+        Measured: a Samsung MZVLQ512 kept ``device_status`` 3 for months while all 18 stored
+        readings had status 0 on every attribute, no media errors and no critical warning — a
+        daily alert about a healthy drive. Anything short of a clean reading (unreachable, no
+        results, any flagged attribute) answers False, so the failure stands.
+        """
+        data = self._get_json(f"/api/device/{wwn}/details")
+        results = ((data or {}).get("data") or {}).get("smart_results") if isinstance(data, dict) else None
+        if not results or not isinstance(results[0], dict):
+            return False
+        newest = results[0]
+        attrs = newest.get("attrs")
+        return (
+            newest.get("Status") == 0
+            and isinstance(attrs, dict) and bool(attrs)
+            and all(isinstance(a, dict) and a.get("status") == 0 for a in attrs.values())
+        )
+
     def drives(self) -> list[DriveStatus] | None:
         """Per-drive SMART status, or None if Scrutiny is unreachable / returns an unexpected body.
         Sorted by device name for a stable UI order."""
@@ -62,8 +82,9 @@ class ScrutinyClient:
                 continue
             dev = entry.get("device") or {}
             smart = entry.get("smart") or {}
-            # device_status: 0 = passed; non-zero is a failure bitmask (smart / scrutiny).
-            passed = not dev.get("device_status", 0)
+            # device_status: 0 = passed; non-zero is a failure bitmask (smart / scrutiny). It
+            # can outlive the failure, so a failed one is held against the newest reading.
+            passed = not dev.get("device_status", 0) or self._latest_reading_passed(str(wwn))
             temp = smart.get("temp")
             poh = smart.get("power_on_hours")
             out.append(

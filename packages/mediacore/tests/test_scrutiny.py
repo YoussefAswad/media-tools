@@ -49,3 +49,30 @@ def test_drives_missing_smart_block(monkeypatch) -> None:
     payload = {"data": {"summary": {"0x1": {"device": {"device_name": "sdb", "device_status": 0}}}}}
     drives = _client(monkeypatch, payload).drives()
     assert drives is not None and drives[0].temp is None and drives[0].power_on_hours is None
+
+
+def _with_details(monkeypatch, newest):
+    c = ScrutinyClient("http://scrutiny:8080")
+    body = {"data": {"smart_results": [newest]}} if newest is not None else None
+    monkeypatch.setattr(
+        c, "_get_json", lambda path: _SUMMARY if path == "/api/summary" else body
+    )
+    return next(d for d in c.drives() if d.name == "nvme0n1")
+
+
+def test_a_stale_failed_flag_is_overruled_by_a_clean_reading(monkeypatch) -> None:
+    """Scrutiny held ``device_status`` 3 for months on a drive whose every reading passed."""
+    clean = {"Status": 0, "attrs": {"media_errors": {"status": 0}, "available_spare": {"status": 0}}}
+    assert _with_details(monkeypatch, clean).passed
+
+
+def test_a_failed_flag_stands_unless_the_reading_is_plainly_clean(monkeypatch) -> None:
+    for newest in (
+        None,
+        {},
+        {"Status": 0},
+        {"Status": 0, "attrs": {}},
+        {"Status": 1, "attrs": {"media_errors": {"status": 0}}},
+        {"Status": 0, "attrs": {"media_errors": {"status": 2}}},
+    ):
+        assert not _with_details(monkeypatch, newest).passed, newest
