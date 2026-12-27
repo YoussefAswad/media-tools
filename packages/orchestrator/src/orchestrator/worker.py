@@ -49,7 +49,6 @@ class Worker(threading.Thread):
         #: source name -> monotonic time of its last collection. Empty, so every source is
         #: sampled on the first idle tick.
         self._last_collect: dict[str, float] = {}
-        self._last_thinned: _dt.date | None = None
 
     def stop(self) -> None:
         self._halt.set()
@@ -194,10 +193,6 @@ class Worker(threading.Thread):
             + self.services.alerts.prune_old(cfg.monitoring.retention_days)
             + self.services.notify.prune_old(cfg.worker.retention_days)
         )
-        today = _dt.datetime.now(_dt.UTC).date()
-        if self._last_thinned != today:
-            removed += self.services.metrics.thin_old(cfg.monitoring.full_detail_days)
-            self._last_thinned = today
         if removed:
             log.info("retention pruned %d old rows", removed)
             self._maybe_vacuum()

@@ -165,9 +165,6 @@ class MonitoringConfig(BaseModel):
     disk_interval_s: int = 30
     #: delete metric samples older than this many days (0 = keep forever).
     retention_days: int = 30
-    #: beyond this many days, keep one reading per ten minutes instead of every one (0 = keep all).
-    #: Stays above the 7 days that the disk growth figure looks back over.
-    full_detail_days: int = 8
     disks: list[DiskWatch] = Field(
         default_factory=lambda: [
             DiskWatch(path=Path("/data"), label="MASS"),

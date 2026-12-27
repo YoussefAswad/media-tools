@@ -209,7 +209,6 @@ monitoring:
   enabled: true
   disk_interval_s: 30          # how often disks are sampled (cheap: one statvfs per path)
   retention_days: 30           # drop metric samples older than this (0 = keep forever)
-  full_detail_days: 8          # older samples are thinned to one per ten minutes (0 = keep all)
   disks:
     - { path: /data,  label: MASS,  warn_pct: 85, crit_pct: 95, crit_free: 50GB }
     - { path: /state, label: VAULT, warn_pct: 85, crit_pct: 95, crit_free: 20GB }

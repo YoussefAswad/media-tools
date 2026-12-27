@@ -825,9 +825,6 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     `require_ui_auth`): the browser attaches the saved password to a form from any page. A new UI
     router gets it by depending on `require_ui_auth`. The webhooks have their own token instead.
 
-33. **Metrics older than `monitoring.full_detail_days` (8) are thinned to one per ten minutes**, once
-    a day. `wan.*` is exempt, because `day_sum` counts its samples as well as adding them up.
-
 
 ## Origin note
 

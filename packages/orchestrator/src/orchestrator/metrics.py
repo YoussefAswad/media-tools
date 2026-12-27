@@ -115,28 +115,3 @@ class Metrics:
             cur = self.db.execute("DELETE FROM metrics WHERE ts<=?", (_iso_ago(days),))
             self.db.commit()
             return cur.rowcount
-
-    def thin_old(self, days: int) -> int:
-        """Keep one reading per ten minutes of anything older than ``days``. Returns rows removed.
-
-        A series sampled every few seconds is 5,000 rows a day, and nobody reads last month at
-        that detail. ``wan.*`` is left whole: the usage cross-check adds those readings up and
-        counts them. One series at a time, so each delete uses the index and other work gets a
-        turn in between.
-        """
-        if days <= 0:
-            return 0
-        cutoff, removed = _iso_ago(days), 0
-        names = [r["name"] for r in self.db.execute("SELECT DISTINCT name FROM metrics")]
-        for name in names:
-            if name.startswith("wan."):
-                continue
-            with self._lock:
-                removed += self.db.execute(
-                    # the first 15 characters of a timestamp are its ten-minute step
-                    "DELETE FROM metrics WHERE name=? AND ts<=? AND id NOT IN ("
-                    " SELECT MAX(id) FROM metrics WHERE name=? AND ts<=? GROUP BY substr(ts,1,15))",
-                    (name, cutoff, name, cutoff),
-                ).rowcount
-                self.db.commit()
-        return removed
