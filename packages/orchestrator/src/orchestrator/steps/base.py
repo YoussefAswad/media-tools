@@ -16,6 +16,7 @@ from mediacore.probe import ProbeResult
 
 from orchestrator.runner import PruneResult
 from orchestrator.services import Services
+from orchestrator.steps.shift_journal import PendingShift
 
 ProbeFn = Callable[[str], ProbeResult]
 PruneRunner = Callable[..., PruneResult]
@@ -67,6 +68,9 @@ class JobContext:
     #: The names of every step in this pipeline, so a step can tell "hasn't run yet" apart from
     #: "isn't configured to run at all" — the Jellyfin refresh needs exactly that distinction.
     steps: tuple[str, ...] = ()
+    #: A renumber an earlier run moved on disk but never got Sonarr to confirm. ``local_path``
+    #: already points at the moved file; the renumber step only has the import left to do.
+    pending_shift: PendingShift | None = None
 
     def ran(self, tool: str) -> bool:
         """Whether a step with this ``tool`` name completed (ok or skip) earlier in this job."""

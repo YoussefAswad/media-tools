@@ -212,3 +212,24 @@ def test_low_space_defers_without_consuming_attempts(tmp_path, monkeypatch):
 
     assert services.queue.claim_next() is None  # still deferred (not_before in the future)
     assert any("low disk space" in (m.title.lower()) for m in services.notifier.sent)
+
+
+def test_a_midday_renewal_does_not_alert_on_the_morning_before_it(tmp_path):
+    """Usage from before the renewal belongs to the old period. The tab knew; the alert did not,
+    and announced 90% used to a household that had used nothing yet."""
+    import datetime as dt
+
+    services = build_test_services(tmp_path)
+    services.notifier = FakeNotifier()
+    _wan(services, "server", 900)
+    today = dt.datetime.now(dt.UTC).date().isoformat()
+    pid = services.quota_periods.add(start_date=today, start_time="00:01", limit_bytes=1000)
+    assert services.capture_period_split(pid)
+
+    Worker(services)._check_quota()
+    assert services.notifier.sent == []
+    assert services.period_usage(services.quota_periods.latest()).household == 0
+
+    _wan(services, "server", 900)
+    Worker(services)._check_quota()
+    assert len(services.notifier.sent) == 1

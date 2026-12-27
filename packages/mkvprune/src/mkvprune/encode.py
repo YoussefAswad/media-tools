@@ -1,13 +1,15 @@
 """Build and run the per-track ffmpeg audio encodes.
 
 Each convert/compat action produces one standalone intermediate file. Language, track
-name, delay, and flags are NOT written here — they are applied at the mkvmerge mux step.
+name, and flags are NOT written here — they are applied at the mkvmerge mux step. Timing *is*
+baked in here (see ``_TIMELINE_FILTER``), because the intermediate file cannot carry it.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -23,6 +25,15 @@ from mkvprune.progress import ProgressBar
 _CANONICAL_LAYOUT = {1: "mono", 2: "stereo", 3: "3.0", 4: "quad", 5: "5.0", 6: "5.1", 8: "7.1"}
 
 _UNKNOWN_LAYOUTS = {"", "unknown", "none"}
+
+# A raw .ac3 carries no timestamps, so anything the source expresses only as a timestamp — a
+# late start, a gap in the middle — vanishes and every sound after it plays early. This bakes
+# the timeline into the samples instead: silence from 0 to the first packet, and silence for
+# any gap (over ffmpeg's 0.1 s threshold, so millisecond timestamp jitter is left alone).
+# It also replaces mkvmerge's --sync for encoded tracks; applying both would delay them twice.
+_TIMELINE_FILTER = "aresample=async=1:first_pts=0"
+
+_PROGRESS_LINE = re.compile(r"^[a-z0-9_]+=\s*\S*$")
 
 
 @lru_cache(maxsize=1)
@@ -72,6 +83,9 @@ def build_encode_job(
         "-nostats",
         "-progress",
         "pipe:1",
+        # keep the container's own timestamps: without this ffmpeg shifts the whole file so
+        # that its earliest stream starts at 0
+        "-copyts",
         "-i",
         input_path,
         "-map",
@@ -81,6 +95,8 @@ def build_encode_job(
         "-dn",
         "-map_metadata",
         "-1",
+        "-af",
+        _TIMELINE_FILTER,
     ]
 
     if action.kind == "compat":
@@ -139,6 +155,15 @@ def run_encode(
             f"ffmpeg failed (exit {res.returncode}) encoding track {job.source.mkv_id}:\n"
             f"  {format_command(job.command)}\n{res.stdout.strip()}"
         )
+    # ffmpeg exits 0 after skipping packets it could not decode. The verify step decides whether
+    # the result is still complete; this only makes sure the damage is not silent.
+    complaints = [
+        ln.strip() for ln in res.stdout.splitlines()
+        if ln.strip() and not _PROGRESS_LINE.match(ln.strip())
+    ]
+    if complaints:
+        print(f"  warning: ffmpeg reported {len(complaints)} problem(s) decoding track "
+              f"{job.source.mkv_id}; first: {complaints[0]}")
     if not os.path.exists(job.output_path) or os.path.getsize(job.output_path) == 0:
         raise MkvPruneError(
             f"ffmpeg produced no output for track {job.source.mkv_id}: {job.output_path}"

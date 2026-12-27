@@ -503,3 +503,30 @@ def test_the_tab_says_the_day_was_divided_exactly(client) -> None:
     html = client.get("/ui/quota-buckets").text
     assert "divided exactly" in html
     assert "counts entirely toward the previous period" not in html
+
+
+@pytest.mark.parametrize(
+    "device", ['TV "living room"', "back\\slash", "tab\there", "emoji 📺", "key: value # x", "\x85nel"]
+)
+def test_any_device_name_survives_being_assigned(client, cfg_path, device) -> None:
+    """The name is whatever the device told the router. A quote in it used to write a config
+    that could not be parsed, which also stops the service from starting."""
+    r = client.post("/quota/assign", data={"device": device, "person": "laura"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert yaml.safe_load(cfg_path.read_text())["quotas"]["devices"][device.strip()] == "laura"
+    assert client.app.state.services.config.quotas.devices[device.strip()] == "laura"
+
+
+def test_an_edit_that_would_not_load_back_leaves_the_config_alone(
+    client, cfg_path, monkeypatch
+) -> None:
+    """The last line of defence: whatever produced the bad text, it never reaches the file."""
+    from orchestrator.web.routes import quota
+
+    before = cfg_path.read_text()
+    monkeypatch.setattr(quota, "replace_mapping_block", lambda *a: 'quotas: {"broken')
+    r = client.post("/quota/assign", data={"device": "TV", "person": "laura"},
+                    follow_redirects=False)
+    assert r.status_code == 400
+    assert cfg_path.read_text() == before

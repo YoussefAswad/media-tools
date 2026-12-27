@@ -226,8 +226,8 @@ class Worker(threading.Thread):
         pcts = sorted(cfg.worker.quota_alert_pcts)
         if period is None or not pcts:
             return
-        # the period's exact start, so a quota renewed midday does not count the whole day
-        result = self.services.attribution(period.effective_start, None)
+        # divides the start day, so a quota renewed midday does not count the whole of it
+        result = self.services.period_usage(period)
 
         if period.limit_bytes > 0:
             level = self._crossed(result.household, period.limit_bytes, pcts, period.alerted_pct)

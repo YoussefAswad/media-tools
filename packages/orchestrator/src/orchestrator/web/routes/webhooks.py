@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from pathlib import PurePosixPath
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -29,16 +30,22 @@ async def _handle_arr(app_name: str, request: Request) -> JSONResponse:
     if event_type == "Test":
         return JSONResponse({"status": "ok", "test": True})
 
-    from mediacore.arr.events import parse_event
+    from mediacore.arr.events import parse_event, split_payload
 
     event = parse_event(app_name, payload)
     if not event.is_actionable:
         return JSONResponse({"status": "ignored", "eventType": event_type})
 
-    job_id = services.queue.enqueue(
-        "arr_event", {"app": app_name, "payload": payload}, label=event.label
-    )
-    return JSONResponse({"status": "queued", "job_id": job_id})
+    parts = split_payload(app_name, payload)
+    job_ids = []
+    for part in parts:
+        label = event.label
+        if len(parts) > 1:  # the title alone would make every row of a bulk rename look the same
+            label = PurePosixPath(parse_event(app_name, part).primary_path() or label).stem
+        job_ids.append(
+            services.queue.enqueue("arr_event", {"app": app_name, "payload": part}, label=label)
+        )
+    return JSONResponse({"status": "queued", "job_id": job_ids[0], "job_ids": job_ids})
 
 
 @router.post("/arr/radarr")

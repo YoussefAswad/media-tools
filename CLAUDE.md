@@ -749,6 +749,41 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     `CREATE TABLE IF NOT EXISTS quota_periods` first would make an empty table, the guard would
     see the destination present and skip, and every existing period would sit orphaned in
     `cutoffs` while the UI showed none — data loss wearing the costume of a clean install.
+    - **"Current period" goes through `Services.period_usage(period)`**, which applies the start
+      day's snapshot. Calling `attribution(period.effective_start, None)` directly is how the alert
+      told a household at 0% since its midday renewal that it was at 90%, and reading
+      `ledger.totals()` is how the "remaining" card offered 732 GB of an overspent 800 GB plan.
+
+27. **A re-encoded track's timing exists only in its samples.** The intermediate `.ac3` has no
+    timestamps, so a gap or a late start in the source vanished and everything after it played
+    early, permanently, with verification passing. `encode._TIMELINE_FILTER`
+    (`aresample=async=1:first_pts=0`, with `-copyts`) writes the silence into the audio; `--sync`
+    must stay off encoded tracks or the start delay is applied twice. The container's duration
+    cannot reveal short audio because the video holds it at full length, so
+    `verify._check_encoded_audio` compares where each encoded track's last packet ends with its
+    source's.
+
+28. **A file can be replaced while it is being pruned.** `ProbeResult.identity` (inode, size,
+    mtime) is taken before probing and re-checked right before every swap, including after the
+    cross-disk copy. Without it, an upgrade imported mid-prune was overwritten by a pruned copy of
+    the release it replaced.
+
+29. **Moving an episode and telling Sonarr are two acts, and the job can die between them.**
+    `steps/shift_journal.py` records the move first and forgets it only once Sonarr's import
+    command *completes*. After the move, failure raises, so the retry resumes at the import; before
+    it, failure stays a non-fatal `FAIL`. A new job for either path also resumes, so a Library re-run
+    repairs a stuck one. And one job handles one file: `split_payload` fans a bulk-rename webhook out
+    into a job per file.
+
+30. **Scrutiny's `device_status` can outlive the failure it reported.** A Samsung MZVLQ512 stayed
+    at 3 for months with all 18 stored readings passing on every attribute, zero media errors and
+    smartctl's own verdict PASSED: a daily alert about a healthy drive. `ScrutinyClient` lets a
+    fully clean newest reading overrule the flag, and nothing less than that.
+
+31. **A device's plausibility allowance must not grow while it is off the network.** It scaled with
+    the device's own absence, so after five days away the TV box could "return" with a counter 39 GB
+    higher and be believed. It now scales with how long *we* were not polling, plus a 10-minute
+    grace for flapping.
 
 
 ## Origin note

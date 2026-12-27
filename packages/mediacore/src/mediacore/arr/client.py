@@ -60,8 +60,8 @@ class ArrClient:
             status = result.get("status", "")
             if status == "completed":
                 return
-            if status == "failed":
-                raise ArrError(f"{self.app} command {command_id} failed: {result.get('message', '')}")
+            if status in {"failed", "aborted", "cancelled", "orphaned"}:
+                raise ArrError(f"{self.app} command {command_id} {status}: {result.get('message', '')}")
             if time.monotonic() > deadline:
                 raise ArrError(f"{self.app} command {command_id} timed out (status={status})")
             time.sleep(poll_interval)

@@ -121,6 +121,17 @@ class Services:
             devices, rows, self.config.quotas, wan_first_day=self.wan.first_day()
         )
 
+    def period_usage(self, period) -> Attribution:
+        """Who used what since ``period`` began — the answer every "current period" figure uses.
+
+        Exists so a caller cannot forget the subtraction: the alert did, and told a household
+        that had used nothing since its midday renewal that it was at 90%.
+        """
+        return self.attribution(
+            period.effective_start, None,
+            subtract=self.period_subtraction(period, side="after"),
+        )
+
     def capture_period_split(self, period_id: int) -> bool:
         """Snapshot a period's start day at the instant it begins, so the day divides exactly.
 

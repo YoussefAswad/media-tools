@@ -145,6 +145,21 @@ def parse_sonarr(payload: dict[str, Any]) -> ArrEvent:
     )
 
 
+def split_payload(app: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """One payload per file, for the bulk-rename events that carry several.
+
+    A job processes exactly one file, so a multi-file event queued as one job handled the first
+    and dropped the rest without a word. Any other payload comes back unchanged.
+    """
+    key = "renamedMovieFiles" if app == "radarr" else "renamedEpisodeFiles"
+    single = "movieFile" if app == "radarr" else "episodeFile"
+    files = {f["path"]: f for f in payload.get(key) or [] if f.get("path")}
+    if len(files) < 2:
+        return [payload]
+    base = {k: v for k, v in payload.items() if k != single}
+    return [{**base, key: [f]} for f in files.values()]
+
+
 def parse_event(app: str, payload: dict[str, Any]) -> ArrEvent:
     if app == "radarr":
         return parse_radarr(payload)

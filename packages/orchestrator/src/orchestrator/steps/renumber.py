@@ -16,7 +16,9 @@ from mediacore.renumber.executor import execute_operations
 from mediacore.renumber.models import ShowConfig
 from mediacore.renumber.planner import EPISODE_PATTERN, plan_operations
 
-from orchestrator.steps.base import JobContext, StepResult
+from orchestrator.steps import shift_journal
+from orchestrator.steps.base import DispatchError, JobContext, StepResult
+from orchestrator.steps.shift_journal import PendingShift
 
 log = logging.getLogger(__name__)
 
@@ -28,9 +30,10 @@ def _scan_single(file: Path):
 
 
 class RenumberStep:
-    """Sonarr only, and only for shows with configured offsets. Non-fatal: a failure here leaves
-    a correctly pruned file under its original numbering, which is a worse name but not a
-    broken library."""
+    """Sonarr only, and only for shows with configured offsets. A failure *before* the move is
+    non-fatal: it leaves a correctly pruned file under its original numbering, a worse name but
+    not a broken library. After the move it fails the job, and the retry resumes at the import
+    (see :mod:`orchestrator.steps.shift_journal`)."""
 
     name = "seasonal-shift"
     silent = False
@@ -39,12 +42,17 @@ class RenumberStep:
         return ctx.event.app == "sonarr"  # Sonarr-only; the rest is pipeline membership
 
     def run(self, ctx: JobContext) -> StepResult:
+        state_dir = ctx.services.config.audit.state_dir
+        if ctx.pending_shift is not None:
+            return self._finish(ctx, ctx.pending_shift)
+
         local_path = Path(ctx.local_path)
         show = self._matching_show(ctx, ctx.event.title, local_path)
         if show is None:
             return StepResult("seasonal-shift", "shift", SKIP, "no offset config for show")
         if not EPISODE_PATTERN.match(local_path.name):
             return StepResult("seasonal-shift", "shift", SKIP, "filename not SxxExx")
+        shift: PendingShift | None = None
         try:
             ops = plan_operations(show, lambda _p: _scan_single(local_path))
             if not ops:
@@ -57,28 +65,54 @@ class RenumberStep:
                 return StepResult(
                     "seasonal-shift", "shift", SKIP, "no Sonarr series owns this path"
                 )
-            # Capture the quality/release group Sonarr recorded for the ORIGINAL episode
-            # before we move the file — Sonarr drops the file record once it's gone, and the
-            # shifted filename carries no quality tokens to re-detect from.
-            prefetch = self._sonarr_prefetch(ctx, op, series_id)
-            undo_file = (
-                ctx.services.config.audit.state_dir
-                / "undo"
-                / f"{series_id}-{local_path.stem}.json"
+            shift = PendingShift(
+                job_id=ctx.job_id,
+                source=op.source,
+                destination=op.destination,
+                season=op.season,
+                episode=op.episode,
+                series_id=series_id,
+                # Capture the quality/release group Sonarr recorded for the ORIGINAL episode
+                # before we move the file — Sonarr drops the file record once it's gone, and the
+                # shifted filename carries no quality tokens to re-detect from.
+                prefetch=self._sonarr_prefetch(ctx, op, series_id),
             )
+            shift_journal.save(state_dir, shift)
+            undo_file = state_dir / "undo" / f"{series_id}-{local_path.stem}.json"
             undo_file.parent.mkdir(parents=True, exist_ok=True)
             execute_operations(ops, undo_file)
-            self._sonarr_import(ctx, op, prefetch, series_id)
-            return StepResult(
-                "seasonal-shift",
-                "shift",
-                OK,
-                f"{op.source.name} -> {op.destination.name}",
-                new_path=str(op.destination),
-            )
-        except Exception as exc:  # non-fatal
+        except Exception as exc:
+            if shift is not None and shift.moved:
+                raise DispatchError(f"shift of {local_path.name} was interrupted: {exc}") from exc
+            # Nothing moved: a correctly pruned file under its original name, not a broken one.
+            if shift is not None:
+                shift_journal.clear(state_dir, shift)
             log.warning("seasonal-shift failed for %s: %s", local_path, exc)
             return StepResult("seasonal-shift", "shift", FAIL, error=str(exc))
+        return self._finish(ctx, shift)
+
+    def _finish(self, ctx: JobContext, shift: PendingShift) -> StepResult:
+        """Tell Sonarr where the moved file is, then drop the note.
+
+        Raises when Sonarr will not take it. By now the file is under a name Sonarr does not
+        know, so carrying on as if it worked is how an episode goes missing; failing the job
+        retries just this part, and dead-letters visibly if Sonarr keeps refusing.
+        """
+        try:
+            self._sonarr_import(ctx, shift, Path(ctx.local_path) if ctx.pending_shift else shift.destination)
+        except Exception as exc:
+            log.warning("sonarr import failed for %s: %s", shift.destination.name, exc)
+            raise DispatchError(
+                f"{shift.destination.name} was renumbered but Sonarr did not import it: {exc}"
+            ) from exc
+        shift_journal.clear(ctx.services.config.audit.state_dir, shift)
+        return StepResult(
+            "seasonal-shift",
+            "shift",
+            OK,
+            f"{shift.source.name} -> {shift.destination.name}",
+            new_path=None if ctx.pending_shift else str(shift.destination),
+        )
 
     def _matching_show(self, ctx: JobContext, title: str, path: Path) -> ShowConfig | None:
         """By the Sonarr title, else by the show folder. A re-run of a file already on disk
@@ -120,14 +154,13 @@ class RenumberStep:
             log.warning("sonarr prefetch failed (S%02dE%02d): %s", op.season, op.episode, exc)
             return None
 
-    def _sonarr_import(
-        self, ctx: JobContext, op: Any, prefetch: dict[str, Any] | None, series_id: int | None
-    ) -> None:
+    def _sonarr_import(self, ctx: JobContext, shift: PendingShift, file: Path) -> None:
         """Re-register the shifted file with Sonarr under its ORIGINAL episode numbering,
-        preserving the prefetched quality/release group (best-effort). Mirrors the standalone
-        seasonal-shift's refresh -> manual-import flow."""
+        preserving the prefetched quality/release group, and wait for Sonarr to finish. Raises
+        on failure. Mirrors the standalone seasonal-shift's refresh -> manual-import flow."""
         client = ctx.services.arr_client("sonarr")
         instance = ctx.services.arr_instance("sonarr")
+        series_id, prefetch = shift.series_id, shift.prefetch
         if client is None or series_id is None:
             return
         # Let Sonarr notice the old file is gone before re-importing the shifted one.
@@ -135,19 +168,18 @@ class RenumberStep:
             cmd = client.refresh(series_id)
             if isinstance(cmd, dict) and cmd.get("id"):
                 client.wait_for_command(int(cmd["id"]))
-        remote_dest = str(to_remote(instance, op.destination)) if instance else str(op.destination)
-        try:
-            ep_id = (
-                prefetch.get("episode_id")
-                if prefetch
-                else client.get_episode_id(series_id, op.season, op.episode)  # type: ignore[attr-defined]
-            )
-            quality = prefetch.get("quality") if prefetch else None
-            release_group = prefetch.get("release_group") if prefetch else None
-            candidate = client.detect_file(  # type: ignore[attr-defined]
-                series_id, remote_dest, op.season, ep_id,
-                quality=quality, release_group=release_group,
-            )
-            client.import_file(series_id, ep_id, candidate)  # type: ignore[attr-defined]
-        except Exception as exc:
-            log.warning("sonarr import failed for %s: %s", op.destination.name, exc)
+        remote_dest = str(to_remote(instance, file)) if instance else str(file)
+        ep_id = (
+            prefetch.get("episode_id")
+            if prefetch
+            else client.get_episode_id(series_id, shift.season, shift.episode)  # type: ignore[attr-defined]
+        )
+        candidate = client.detect_file(  # type: ignore[attr-defined]
+            series_id, remote_dest, shift.season, ep_id,
+            quality=prefetch.get("quality") if prefetch else None,
+            release_group=prefetch.get("release_group") if prefetch else None,
+        )
+        # Accepting the command only means Sonarr queued it.
+        cmd = client.import_file(series_id, ep_id, candidate)  # type: ignore[attr-defined]
+        if isinstance(cmd, dict) and cmd.get("id"):
+            client.wait_for_command(int(cmd["id"]))

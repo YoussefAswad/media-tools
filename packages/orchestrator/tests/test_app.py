@@ -828,3 +828,36 @@ def test_the_ledger_share_is_clamped_to_the_wan_records_own_window(client) -> No
     # recording started instead of inventing a share.
     assert "100%" not in body
     assert "Recording since" in body
+
+
+def test_remaining_card_uses_the_router_not_the_ledger(client) -> None:
+    """It offered 732 GB of an 800 GB plan the router knew was already overspent."""
+    from mediacore.router import DeviceStats
+
+    services = client.app.state.services
+    services.quota_periods.add(start_date="2020-01-01", limit_bytes=1000)
+    services.ledger.add_manual(name="dl", kind="movie", downloaded_bytes=80, uploaded_bytes=0,
+                               completed_at="2020-06-01T00:00:00+00:00")
+    assert "tracked downloads only" in client.get("/ui/ledger-remaining").text
+
+    for rx in (0, 1500):
+        services.wan.apply([DeviceStats("AA", "pc", "wired", rx, 0, 0, 0)],
+                           link_max_bytes_s=10**9)
+    rem = client.get("/ui/ledger-remaining").text
+    assert "over by" in rem and "500 B" in rem and "(150%)" in rem
+    assert "tracked downloads only" not in rem
+
+
+def test_a_bulk_rename_queues_one_job_per_file(client) -> None:
+    """Three renamed episodes became one job that handled the first and dropped the rest."""
+    paths = [f"/data/Shows/MyShow/Season 2/MyShow - S02E0{n}.mkv" for n in (1, 2, 3)]
+    r = client.post(
+        "/arr/sonarr", headers={"X-Webhook-Token": "topsecret"},
+        json={"eventType": "Rename", "series": {"id": 42, "title": "MyShow"},
+              "renamedEpisodeFiles": [{"path": p} for p in paths]},
+    )
+    assert r.status_code == 200 and len(r.json()["job_ids"]) == 3
+    jobs = client.app.state.services.queue.list()
+    assert sorted(j.payload["payload"]["renamedEpisodeFiles"][0]["path"] for j in jobs) == paths
+    assert sorted(j.label for j in jobs) == [f"MyShow - S02E0{n}" for n in (1, 2, 3)]
+    assert all(j.payload["payload"]["series"]["id"] == 42 for j in jobs)

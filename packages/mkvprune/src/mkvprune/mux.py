@@ -287,8 +287,7 @@ def build_mux_command(plan: MuxPlan) -> list[str]:
             opts += ["--hearing-impaired-flag", f"0:{1 if src.hearing_impaired else 0}"]
             opts += ["--visual-impaired-flag", f"0:{1 if src.visual_impaired else 0}"]
             opts += ["--commentary-flag", f"0:{1 if src.commentary else 0}"]
-        if src.delay_ms:
-            opts += ["--sync", f"0:{src.delay_ms}"]
+        # No --sync: the encode already starts at the container's time zero.
         opts.append(job.output_path)
         cmd += opts
 

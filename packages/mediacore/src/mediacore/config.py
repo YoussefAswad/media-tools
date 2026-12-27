@@ -116,6 +116,21 @@ def save_text(path: Path, text: str) -> None:
             os.unlink(tmp)
 
 
+#: What YAML forbids raw inside a double-quoted scalar and JSON leaves alone.
+_YAML_UNSAFE = re.compile("[\x7f-\x9f\u2028\u2029\ufeff\ud800-\udfff]")
+
+
+def _yaml_quoted(value: str) -> str:
+    """``value`` as a YAML double-quoted scalar that loads back to exactly ``value``.
+
+    JSON string syntax is a subset of YAML's apart from the few characters escaped here. The
+    values are not all ours: a device's name is whatever that device told the router.
+    """
+    return _YAML_UNSAFE.sub(
+        lambda m: f"\\u{ord(m.group()):04x}", json.dumps(value, ensure_ascii=False)
+    )
+
+
 def replace_mapping_block(text: str, section: str, key: str, mapping: dict[str, str]) -> str:
     """Rewrite one ``key:`` mapping nested under one top-level ``section:``, in place.
 
@@ -134,7 +149,9 @@ def replace_mapping_block(text: str, section: str, key: str, mapping: dict[str, 
     sexagesimal int on the next load — YAML's classic own goal.
     """
     lines = text.splitlines()
-    body = [f'  {key}:'] + [f'    "{k}": "{v}"' for k, v in mapping.items()]
+    body = [f'  {key}:'] + [
+        f"    {_yaml_quoted(k)}: {_yaml_quoted(v)}" for k, v in mapping.items()
+    ]
     if not mapping:
         body = [f'  {key}: {{}}']
 

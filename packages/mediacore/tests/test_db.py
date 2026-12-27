@@ -91,3 +91,24 @@ def test_add_columns_works_without_a_row_factory() -> None:
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE t (a TEXT)")
     assert add_columns(db, "t", {"b": "TEXT"}) == ["b"]
+
+
+def test_executemany_takes_the_shared_lock(tmp_path) -> None:
+    """The WAN poll writes its cursors with it every minute, beside the web threads' reads."""
+    import threading
+
+    db = open_db(tmp_path)
+    db.execute("CREATE TABLE t (x INTEGER)")
+    done = threading.Event()
+
+    def write() -> None:
+        db.executemany("INSERT INTO t VALUES (?)", ((i,) for i in range(3)))
+        done.set()
+
+    with db._lock:
+        thread = threading.Thread(target=write)
+        thread.start()
+        assert not done.wait(0.2)  # held off while another thread is using the connection
+    thread.join(5)
+    assert done.is_set()
+    assert db.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 3

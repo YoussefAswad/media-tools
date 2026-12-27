@@ -1036,3 +1036,79 @@ def test_same_filesystem_scratch_is_checked_once(tmp_path, monkeypatch):
     monkeypatch.setattr("orchestrator.steps.prune.shutil.disk_usage", spy)
     PruneStep()._ensure_free_space(_ctx(services, src), src)
     assert calls == [str(tmp_path)]
+
+
+# --- a shift that was interrupted between the move and Sonarr's import ----------------------
+
+
+def _shift_job(services, job_id, src):
+    from orchestrator.web.routes.library import _rerun_payload
+
+    disp = Dispatcher(services, probe_fn=lambda p: None, prune_runner=lambda a, **k: None)
+    outcome = disp.dispatch(job_id, _rerun_payload("sonarr", str(src)))
+    return outcome, next(s for s in outcome.steps if s.tool == "seasonal-shift")
+
+
+def test_a_restart_between_the_move_and_the_import_is_resumed(tmp_path, monkeypatch):
+    """The container can be recreated while waiting on Sonarr. The requeued job used to look for
+    the old path, fail, and finish "done" with Sonarr never told."""
+    from mediacore.arr.client import SonarrClient
+
+    services, show_dir, src, calls = _shift_setup(tmp_path, monkeypatch)
+    dest = show_dir / "Season 1" / "MyShow - S01E28 - Title.mkv"
+
+    def killed(self, i):
+        raise SystemExit("container stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(SonarrClient, "refresh", killed)
+        with pytest.raises(SystemExit):
+            _shift_job(services, "j1", src)
+    assert dest.exists() and not src.exists() and "import_file" not in calls
+
+    outcome, shift = _shift_job(services, "j1", src)
+    assert shift.result == OK, shift.error
+    assert calls["import_file"] == (42, 555)
+    assert calls["get_episode_id"] == (42, 2, 3)  # still the original numbering
+    assert outcome.final_local_path == str(dest)
+    assert not list((services.config.audit.state_dir / "shift-pending").iterdir())
+
+
+@pytest.mark.parametrize("rerun_of", ["source", "destination"])
+def test_a_failed_sonarr_import_fails_the_job_and_a_rerun_repairs_it(
+    tmp_path, monkeypatch, rerun_of
+):
+    """It used to log a warning and report OK."""
+    from mediacore.arr.client import SonarrClient
+
+    services, show_dir, src, calls = _shift_setup(tmp_path, monkeypatch)
+    dest = show_dir / "Season 1" / "MyShow - S01E28 - Title.mkv"
+
+    def refused(self, *a, **k):
+        raise RuntimeError("Sonarr detected no files")
+
+    with monkeypatch.context() as m:
+        m.setattr(SonarrClient, "detect_file", refused)
+        with pytest.raises(DispatchError, match="did not import"):
+            _shift_job(services, "j1", src)
+    assert dest.read_bytes() == b"new"
+
+    _, shift = _shift_job(services, "j2", src if rerun_of == "source" else dest)
+    assert shift.result == OK, shift.error
+    assert calls["import_file"] == (42, 555)
+    assert dest.read_bytes() == b"new"  # finished, not shifted a second time
+
+
+def test_an_import_command_sonarr_accepts_but_then_fails_is_a_failure(tmp_path, monkeypatch):
+    from mediacore.arr.client import ArrError, SonarrClient
+
+    services, _show_dir, src, _calls = _shift_setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(SonarrClient, "import_file", lambda self, *a: {"id": 99})
+
+    def wait(self, cid, **k):
+        if cid == 99:
+            raise ArrError("sonarr command 99 failed")
+
+    monkeypatch.setattr(SonarrClient, "wait_for_command", wait)
+    with pytest.raises(DispatchError):
+        _shift_job(services, "j1", src)

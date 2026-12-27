@@ -62,6 +62,13 @@ class _SerializedConnection(sqlite3.Connection):
             rows = cur.fetchall() if cur.description is not None else []
             return _BufferedResult(rows, cur.lastrowid, cur.rowcount)
 
+    def executemany(self, sql, parameters, /):  # type: ignore[override]
+        # Consumed before taking the lock: a generator could itself use this connection.
+        rows = list(parameters)
+        with self._lock:
+            cur = super().executemany(sql, rows)
+            return _BufferedResult([], cur.lastrowid, cur.rowcount)
+
     def executescript(self, sql_script, /):  # type: ignore[override]
         with self._lock:
             return super().executescript(sql_script)
