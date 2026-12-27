@@ -141,7 +141,7 @@ def test_defer_never_consumes_attempts(tmp_path):
         q.defer(jid, 60, note="low disk space")
         assert q.get(jid).status == QUEUED
     job = q.get(jid)
-    assert job.status == QUEUED and job.attempts == 1  # attempts untouched
+    assert job.status == QUEUED and job.attempts == 0  # the claim gave its attempt back
     assert q.claim_next() is None  # still deferred (not_before in the future)
 
 
@@ -265,3 +265,17 @@ def test_a_pre_migration_jobs_table_gains_every_column(tmp_path) -> None:
     assert job.progress is None
     # the row is still claimable: a NULL not_before must not exclude it
     assert q.claim_next().id == "old1"
+
+
+def test_waiting_for_space_costs_no_attempt(tmp_path: Path) -> None:
+    q = make_queue(tmp_path, max_attempts=2)
+    jid = q.enqueue("k", {})
+    for _ in range(5):
+        q.claim_next()
+        q.defer(jid, 0, note="low disk space")
+        assert q.get(jid).attempts == 0
+    # so a real failure afterwards still gets every retry it is owed
+    q.claim_next()
+    assert q.mark_failed(jid, "boom") == QUEUED
+    q.claim_next()
+    assert q.mark_failed(jid, "boom") == DEAD

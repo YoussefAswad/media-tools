@@ -90,6 +90,13 @@ class DeviceStats:
         return self.rx + self.tx
 
 
+def _reason(exc: requests.RequestException) -> str:
+    """What went wrong with a login, without the URL ``requests`` quotes in its messages: that one
+    holds the password, encrypted beside the key it was encrypted with."""
+    status = getattr(exc.response, "status_code", None)
+    return f"{type(exc).__name__}{f' {status}' if status else ''}"
+
+
 class RouterClient:
     """Best-effort reader for the router's per-device WAN counters."""
 
@@ -183,7 +190,7 @@ class RouterClient:
             )
             r.raise_for_status()
         except requests.RequestException as exc:
-            log.warning("router login failed: %s", exc)
+            log.warning("router login failed: %s", _reason(exc))
             return False
         if "$.ret=0" not in r.text:
             log.warning("router login rejected: %s", r.text.strip()[:80])

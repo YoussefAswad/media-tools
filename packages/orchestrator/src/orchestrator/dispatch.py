@@ -173,12 +173,18 @@ class Dispatcher:
         self.services = services
         self.probe_fn: ProbeFn = probe_fn or _default_probe
         self.prune_runner: PruneRunner = prune_runner or run_mkvprune
-        # The pipeline is config: `pipeline.steps` names them, in order. An explicit list still
-        # wins, which is what lets a test run one step on its own.
-        self.pipeline = Pipeline(
-            services,
-            steps if steps is not None else build_pipeline(services.config.pipeline.steps),
-        )
+        self._steps = steps
+
+    @property
+    def pipeline(self) -> Pipeline:
+        """The pipeline is config: `pipeline.steps` names the steps, in order. Built from the
+        config of the moment, so a saved change applies to the next job; one already running
+        keeps what it started with. An explicit list still wins, which is what lets a test run
+        one step on its own."""
+        steps = self._steps
+        if steps is None:
+            steps = build_pipeline(self.services.config.pipeline.steps)
+        return Pipeline(self.services, steps)
 
     def dispatch(
         self,
@@ -215,6 +221,7 @@ class Dispatcher:
             log.info("job %s: resuming the shift to %s", job_id, pending.destination)
             local_path = str(pending.destination)
 
+        pipeline = self.pipeline
         ctx = JobContext(
             services=self.services,
             job_id=job_id,
@@ -223,10 +230,10 @@ class Dispatcher:
             probe_fn=self.probe_fn,
             prune_runner=self.prune_runner,
             set_progress=set_progress,
-            steps=tuple(s.name for s in self.pipeline.steps),
+            steps=tuple(s.name for s in pipeline.steps),
             pending_shift=pending,
         )
-        return self.pipeline.run(ctx, set_step=set_step)
+        return pipeline.run(ctx, set_step=set_step)
 
     # --- the library scan ------------------------------------------------------------
     def _library_scan(

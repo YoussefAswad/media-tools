@@ -185,3 +185,15 @@ def test_needs_compat_downmix() -> None:
     assert not needs_compat_downmix(_ac3_51())  # already playable
     assert not needs_compat_downmix(_aac_71(channels=6))  # the encoder can take it
     assert not needs_compat_downmix(_aac_71(channels=None))  # unknown: never guess
+
+
+def test_a_commentary_track_is_not_the_downmix() -> None:
+    """An AC-3 commentary shares the film's language and channel limit, and is no substitute for
+    its soundtrack."""
+    talk = _ac3_51(channels=2, commentary=True)
+    assert classify_audio_plan([_aac_71(), talk])[1].kind == "compat"
+    # a real downmix beside the commentary still counts
+    real = _ac3_51(mkv_id=3, track_name="[5.1 AC-3 compat]")
+    assert classify_audio_plan([_aac_71(), talk, real])[1].kind == "passthrough"
+    # and a commentary may stand in for another commentary, so nothing is added twice
+    assert classify_audio_plan([_aac_71(commentary=True), talk])[1].kind == "passthrough"

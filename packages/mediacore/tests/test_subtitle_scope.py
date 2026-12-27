@@ -75,3 +75,10 @@ def test_untagged_still_only_counts_when_asked() -> None:
     assert foreign_subs(pr, PolicyConfig(subtitle_drop_scope="image")) == []
     flagged = PolicyConfig(subtitle_drop_scope="image", subtitle_flag_untagged=True)
     assert [t.mkv_id for t in foreign_subs(pr, flagged)] == [1]
+
+
+def test_the_wider_audio_rule_did_not_change_subtitles() -> None:
+    """Audio keeps ``mis``/``zxx`` tracks; whether such a *subtitle* is foreign is unchanged."""
+    from mediacore.probe import is_undetermined
+
+    assert is_undetermined("und") and not is_undetermined("mis") and not is_undetermined("zxx")

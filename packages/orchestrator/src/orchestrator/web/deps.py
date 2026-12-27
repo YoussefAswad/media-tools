@@ -76,10 +76,29 @@ def back(request: Request, default: str) -> RedirectResponse:
     return RedirectResponse(path if path in _RETURN_TO else default, status_code=303)
 
 
+def _require_own_page(request: Request) -> None:
+    """Refuse a change that another website asked for.
+
+    A browser sends the saved password along with a form from any page, so signing in is no proof
+    that the person meant it. Browsers say where a request came from in ``Sec-Fetch-Site``, or on
+    plain http only in ``Origin``. A script sends neither, and has no saved password to abuse.
+    """
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    site, origin = request.headers.get("sec-fetch-site"), request.headers.get("origin")
+    if site:
+        ok = site in ("same-origin", "none")
+    else:
+        ok = not origin or urlsplit(origin).netloc == request.headers.get("host")
+    if not ok:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This was sent from another website.")
+
+
 def require_ui_auth(
     request: Request, creds: HTTPBasicCredentials | None = Depends(_basic)
 ) -> None:
     """Optional app-level basic auth for UI routes (Caddy may also enforce its own)."""
+    _require_own_page(request)
     cfg = services_of(request).config.web
     if not (cfg.basic_auth_user and cfg.basic_auth_password):
         return

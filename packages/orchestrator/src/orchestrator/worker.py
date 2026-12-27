@@ -1,8 +1,8 @@
 """Single background worker: claim a job, run the dispatch pipeline, handle retry/dead-letter.
 
 Also runs lightweight periodic maintenance (retention pruning, dead-letter revive, quota alerts)
-on this same thread between job claims — no extra threads, so the shared SQLite connection stays
-driven serially. A monotonic heartbeat lets the app report real worker liveness on ``/readyz``.
+on this same thread between job claims. Monitoring has a second thread, started and stopped with
+this one, because a job can run for hours; the shared connection serializes the two. A monotonic heartbeat lets the app report real worker liveness on ``/readyz``.
 """
 
 from __future__ import annotations
@@ -42,16 +42,17 @@ class Worker(threading.Thread):
         self.dispatcher = dispatcher or Dispatcher(services)
         self.poll_interval = poll_interval
         self.healthy_after_s = healthy_after_s
-        self._stop = threading.Event()
+        self._halt = threading.Event()  # not `_stop`: Thread has a method by that name
         self._busy = False
         self.last_beat = time.monotonic()
         self._last_maintenance = 0.0  # run maintenance on the first idle tick
         #: source name -> monotonic time of its last collection. Empty, so every source is
         #: sampled on the first idle tick.
         self._last_collect: dict[str, float] = {}
+        self._last_thinned: _dt.date | None = None
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     def healthy(self) -> bool:
         """True when the loop is live: the thread is running AND it is either mid-job or has ticked
@@ -63,20 +64,30 @@ class Worker(threading.Thread):
             return True
         return (time.monotonic() - self.last_beat) <= self.healthy_after_s
 
+    def _monitor(self) -> None:
+        """Sample the monitored sources for as long as the worker runs, on a thread of their own:
+        a prune can hold the job loop for hours, and alerts have to keep coming through it."""
+        while not self._halt.is_set():
+            try:
+                self._maybe_collect()
+            except Exception as exc:  # never let the thread die silently
+                log.exception("monitoring error: %s", exc)
+            self._halt.wait(self.poll_interval)
+
     def run(self) -> None:
         log.info("worker started")
-        while not self._stop.is_set():
+        threading.Thread(target=self._monitor, name="orchestrator-monitor", daemon=True).start()
+        while not self._halt.is_set():
             self.last_beat = time.monotonic()
             try:
                 self._maybe_maintain()
-                self._maybe_collect()
                 job = self.services.queue.claim_next()
             except Exception as exc:  # never let the loop thread die silently
                 log.exception("worker loop error: %s", exc)
-                self._stop.wait(self.poll_interval)
+                self._halt.wait(self.poll_interval)
                 continue
             if job is None:
-                self._stop.wait(self.poll_interval)
+                self._halt.wait(self.poll_interval)
                 continue
             self._busy = True
             try:
@@ -142,8 +153,12 @@ class Worker(threading.Thread):
             if now - self._last_collect.get(source.name, 0.0) < source.interval_s:
                 continue
             self._last_collect[source.name] = now
-            with contextlib.suppress(Exception):
+            try:
                 self._collect(source)
+            except Exception as exc:
+                # the last good numbers must not stay up looking current
+                log.warning("monitoring %s failed: %s", source.name, exc)
+                self.services.snapshots[source.name] = SourceSnapshot(data=None, ok=False)
 
     def _collect(self, source: MonitorSource) -> None:
         """Store one source's samples, alert on its evaluations, publish its snapshot.
@@ -179,6 +194,10 @@ class Worker(threading.Thread):
             + self.services.alerts.prune_old(cfg.monitoring.retention_days)
             + self.services.notify.prune_old(cfg.worker.retention_days)
         )
+        today = _dt.datetime.now(_dt.UTC).date()
+        if self._last_thinned != today:
+            removed += self.services.metrics.thin_old(cfg.monitoring.full_detail_days)
+            self._last_thinned = today
         if removed:
             log.info("retention pruned %d old rows", removed)
             self._maybe_vacuum()

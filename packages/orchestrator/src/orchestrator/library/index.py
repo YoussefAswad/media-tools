@@ -241,13 +241,14 @@ class LibraryIndex:
             return cur.rowcount > 0
 
     def reconcile_enqueued(self, active_paths: set[str]) -> int:
-        """Clear the "queued" flag on rows whose job is no longer in the queue.
+        """Make the "queued" flag match the live queue, both ways.
 
         ``enqueued_at`` is a *cache* of "this file has an active job" — stored so the table can
         filter and count in SQL rather than cross-referencing the queue per row. A job the user
         cancels, deletes or lets dead-letter leaves the queue without ever calling
         :meth:`mark_clean`, so the flag has to be re-derived from the live queue on render or the
-        badge (and the "Queued for re-run" tile) sticks forever.
+        badge (and the "Queued for re-run" tile) sticks forever. A job that is retried comes back
+        the same silent way, and without its flag the file would be offered, and queued, again.
         """
         with self._lock:
             if active_paths:
@@ -261,8 +262,15 @@ class LibraryIndex:
                 cur = self.db.execute(
                     "UPDATE library_files SET enqueued_at=NULL WHERE enqueued_at IS NOT NULL"
                 )
+            changed = cur.rowcount
+            if active_paths:
+                changed += self.db.execute(
+                    "UPDATE library_files SET enqueued_at=? WHERE enqueued_at IS NULL"
+                    f" AND needs_work=1 AND path IN ({marks})",
+                    (_now(), *active_paths),
+                ).rowcount
             self.db.commit()
-            return cur.rowcount
+            return changed
 
     def prune_missing(self, roots: list[str], before: str) -> int:
         """Drop rows under ``roots`` that this scan didn't see (the file is gone). Scoped to the

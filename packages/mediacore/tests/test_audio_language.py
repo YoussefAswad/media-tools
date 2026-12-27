@@ -147,3 +147,21 @@ def test_audio_arg_never_emits_none() -> None:
 def test_language_matching_is_case_insensitive(codes) -> None:
     d = decide(audio("jpn", "fre"), policy(), original_langs=codes)
     assert [t.language for t in d.dropped_audio] == ["fre"]
+
+
+@pytest.mark.parametrize("code", ["mis", "zxx"])
+def test_a_track_whose_code_names_no_language_is_kept(code) -> None:
+    """``mis`` is "a language with no code of its own" and ``zxx`` "no speech at all". Neither
+    says the track is a foreign dub, so neither may cost the file a track."""
+    d = decide(audio("eng", code, "fre"), policy(), original_langs={"eng"})
+    assert [t.language for t in d.dropped_audio] == ["fre"]
+    d = decide(audio("eng", code), policy(audio_keep_untagged=False), original_langs={"eng"})
+    assert [t.language for t in d.dropped_audio] == [code]  # the switch still governs them
+
+
+@pytest.mark.parametrize(("name", "code"), [("Tagalog", "fil"), ("Chinese", "cmn"), ("Chinese", "yue")])
+def test_the_original_is_recognised_under_its_other_codes(name, code) -> None:
+    from mediacore.arr.languages import iso_for_arr_language
+
+    d = decide(audio(code, "eng", "fre"), policy(), original_langs=iso_for_arr_language(name))
+    assert [t.language for t in d.dropped_audio] == ["fre"]

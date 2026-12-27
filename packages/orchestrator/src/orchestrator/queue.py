@@ -246,7 +246,8 @@ class JobQueue:
         with self._lock:
             self.db.execute(
                 "UPDATE jobs SET status=?, current_step=NULL, error=?, progress=NULL, "
-                "progress_note=NULL, not_before=?, updated_at=? WHERE id=?",
+                "progress_note=NULL, not_before=?, attempts=MAX(attempts-1, 0), updated_at=? "
+                "WHERE id=?",  # claiming the job counted an attempt: give it back
                 (QUEUED, note, _iso_in(backoff_s), _now(), job_id),
             )
             self.db.commit()

@@ -59,3 +59,27 @@ def test_prune_old(tmp_path) -> None:
     assert m.prune_old(30) == 1
     assert m.prune_old(0) == 0
     assert len(m.series("d", since_days=365)) == 1
+
+
+def test_old_readings_are_thinned_and_recent_ones_are_not(tmp_path) -> None:
+    m = Metrics(_db(tmp_path))
+    now = dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0)
+    old, recent = now - dt.timedelta(days=12), now - dt.timedelta(days=2)
+    for start in (old, recent):
+        m.record_many([
+            Sample(name, float(i), ts=(start + dt.timedelta(seconds=30 * i)).isoformat(timespec="seconds"))
+            for i in range(120) for name in ("cpu.load", "disk.used:/data", "wan.rx")
+        ])
+
+    def n(name, start):
+        lo, hi = start.isoformat(), (start + dt.timedelta(hours=1)).isoformat()
+        return m.db.execute("SELECT COUNT(*) c FROM metrics WHERE name=? AND ts>=? AND ts<?",
+                            (name, lo, hi)).fetchone()["c"]
+
+    assert m.thin_old(8) == 2 * (120 - 6)  # an hour is six ten-minute steps
+    for name in ("cpu.load", "disk.used:/data"):
+        assert n(name, old) == 6 and n(name, recent) == 120
+    # the usage cross-check adds these up and counts them, so every one matters
+    assert n("wan.rx", old) == 120
+    assert m.thin_old(8) == 0  # nothing left to do
+    assert m.thin_old(0) == 0  # and 0 keeps everything

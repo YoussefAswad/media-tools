@@ -221,3 +221,26 @@ def test_rsa_pads_blocks_with_zeros_to_the_key_size() -> None:
     out = c._rsa("h=abc&s=1")
     assert len(out) == 128  # one 512-bit block, hex, zero-left-padded
     assert all(ch in "0123456789abcdef" for ch in out)
+
+
+def test_a_failed_login_never_logs_the_request(monkeypatch, caplog) -> None:
+    """The login URL carries the password encrypted beside the key it was encrypted with, and
+    ``requests`` puts the URL in its error messages."""
+    client = RouterClient("http://router", "admin", "hunter2")
+    monkeypatch.setattr(client, "_get_parm", lambda: True)
+    client._nn, client._ee, client._seq = "f" * 128, "10001", 1
+
+    def refused(url, **_kw):
+        r = requests.Response()
+        r.status_code, r.url = 403, url
+        return r
+
+    def unreachable(url, **_kw):
+        raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+    for reply, said in ((refused, "403"), (unreachable, "ConnectionError")):
+        caplog.clear()
+        monkeypatch.setattr(client.session, "post", reply)
+        assert client.login() is False
+        assert said in caplog.text
+        assert "data=" not in caplog.text and "sign=" not in caplog.text

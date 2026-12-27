@@ -30,6 +30,8 @@ class DriveStatus:
     passed: bool  # SMART/scrutiny health verdict
     temp: int | None  # °C
     power_on_hours: int | None
+    #: the drive's own id. ``name`` is only where it sat at boot, and two drives can swap.
+    wwn: str = ""
 
 
 class ScrutinyClient:
@@ -94,6 +96,7 @@ class ScrutinyClient:
                     passed=passed,
                     temp=int(temp) if isinstance(temp, (int, float)) else None,
                     power_on_hours=int(poh) if isinstance(poh, (int, float)) else None,
+                    wwn=str(wwn),
                 )
             )
         out.sort(key=lambda d: d.name)

@@ -28,6 +28,13 @@ def is_undetermined(language: str | None) -> bool:
     return (language or "").lower() in {"", "und", "unknown"}
 
 
+def names_no_language(language: str | None) -> bool:
+    """Undetermined, or a code that says no more than that: ``mis`` (a language with no code of
+    its own) and ``zxx`` (no speech). Separate from :func:`is_undetermined` because the subtitle
+    rule reads that one, and there these codes have always counted as foreign."""
+    return is_undetermined(language) or (language or "").lower() in {"mis", "zxx"}
+
+
 def lang_in(track: Track, langs: set[str]) -> bool:
     """True if the track's ISO-639 or IETF language is in ``langs`` (case-insensitive)."""
     low = {code.lower() for code in langs}
@@ -48,5 +55,6 @@ __all__ = [
     "is_english",
     "is_undetermined",
     "lang_in",
+    "names_no_language",
     "probe",
 ]
