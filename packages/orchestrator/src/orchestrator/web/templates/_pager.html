@@ -1,0 +1,8 @@
+{# Takes `pager` (presenters.pager), and `newer`/`older` for a list that is not in time order. #}
+{% if pager.pages > 1 %}
+<div class="pager">
+  <button type="button" class="btn plain" data-page="{{ pager.page - 1 }}"{{ ' disabled' if pager.page <= 1 }}>{{ newer or 'Newer' }}</button>
+  <span class="muted">{{ pager.first }} to {{ pager.last }} of {{ pager.total }}</span>
+  <button type="button" class="btn plain" data-page="{{ pager.page + 1 }}"{{ ' disabled' if pager.page >= pager.pages }}>{{ older or 'Older' }}</button>
+</div>
+{% endif %}

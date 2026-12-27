@@ -297,21 +297,6 @@ class Ledger:
         r = self.db.execute(sql, params).fetchone()
         return {"count": r["c"], "downloaded": r["d"], "uploaded": r["u"], "total": r["d"] + r["u"]}
 
-    def daily_series(
-        self, *, start: str | None = None, end: str | None = None
-    ) -> list[tuple[str, int, int]]:
-        """(YYYY-MM-DD, downloaded, uploaded) per day in range, ascending."""
-        clause, params = self._range_where(start, end)
-        day = "substr(COALESCE(completed_at, recorded_at), 1, 10)"
-        sql = (
-            f"SELECT {day} d, COALESCE(SUM(downloaded_bytes),0) dn, "
-            "COALESCE(SUM(uploaded_bytes),0) up FROM downloads"
-        )
-        if clause:
-            sql += " WHERE " + clause
-        sql += f" GROUP BY {day} ORDER BY d ASC"
-        return [(r["d"], r["dn"], r["up"]) for r in self.db.execute(sql, params).fetchall()]
-
 
 # --- quota periods ------------------------------------------------------------------------
 

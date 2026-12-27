@@ -11,8 +11,9 @@ from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import viewer_zone, when_label
-from orchestrator.web.outcomes import STEP_WORDS, outcome
+from orchestrator.web.outcomes import outcome
 from orchestrator.web.plan import people_rows, plan_iec, plan_view, usage, window
+from orchestrator.web.presenters import job_title, running_row
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
@@ -54,7 +55,7 @@ def ui_ov_attention(request: Request, units: str | None = None) -> HTMLResponse:
         tries = f"Tried {job.attempts} time{'' if job.attempts == 1 else 's'}."
         error = (job.error or "").strip()
         items.append({
-            "title": f"{job.label or 'A job'} failed",
+            "title": f"{job_title(job)} failed",
             "text": f"{tries} {error[:180]}{'…' if len(error) > 180 else ''}".strip(),
             "retry": job.id,
             "links": [(f"/jobs/{job.id}", "Details")],
@@ -110,15 +111,8 @@ def ui_ov_now(request: Request) -> HTMLResponse:
     waiting = queue.list(statuses=(QUEUED,), limit=2, oldest_first=True)
     total = queue.counts().get(QUEUED, 0)
     return partial(request, "_ov_now.html", {
-        "jobs": [
-            {
-                "id": j.id, "label": j.label or "A job", "progress": j.progress,
-                "step": STEP_WORDS.get(j.current_step or "", j.current_step or "Starting"),
-                "note": j.progress_note,
-            }
-            for j in queue.list(statuses=(PROCESSING,))
-        ],
-        "waiting": [j.label or "A job" for j in waiting],
+        "running": [running_row(j) for j in queue.list(statuses=(PROCESSING,))],
+        "waiting": [job_title(j) for j in waiting],
         "more": total - len(waiting),
         "paused": queue.is_paused(),
     })
@@ -156,7 +150,7 @@ def ui_ov_recent(request: Request) -> HTMLResponse:
         if job is not None and job.status in (PROCESSING, QUEUED):
             continue  # not finished: "Working on now" has it
         stem = (action["path"] or "").rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        label = (job.label if job else None) or stem or "Library scan"
+        label = (job_title(job) if job and job.label else None) or stem or "Library scan"
         if label in labels:
             continue
         labels.add(label)

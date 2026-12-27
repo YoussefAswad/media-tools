@@ -7,7 +7,6 @@
 //   Panels.state        the shared filter state (q, app, page, range, start, end, units)
 //   Panels.refresh(el)  re-fetch one panel now
 //   Panels.refreshAll() re-fetch every panel now
-//   Panels.activeData(groupId, key)  the active chip's data-<key> in a .filters group
 //
 // No external libraries, by design: the CSP forbids them and the whole UI is server-rendered.
 (function () {
@@ -27,7 +26,7 @@
   var _units = "";
   try { _units = localStorage.getItem("dl-units") || ""; } catch (e) { /* ignore */ }
   var state = {
-    q: "", app: "", page: 1, sort: "",
+    q: "", app: "", page: 1,
     range: (_active && _active.dataset.range) || "30d",
     start: "", end: "",
     units: _units,
@@ -39,12 +38,6 @@
     _uf.querySelectorAll(".chip").forEach(function (c) {
       c.classList.toggle("active", (c.dataset.units || "") === state.units);
     });
-  }
-
-  function activeData(id, key) {
-    var box = id && document.getElementById(id);
-    var active = box && box.querySelector(".chip.active");
-    return active ? (active.dataset[key] || "") : "";
   }
 
   function buildUrl(el) {
@@ -69,6 +62,10 @@
     if (groups) {
       groups.split(",").forEach(function (id) {
         var box = document.getElementById(id.trim());
+        if (box && box.tagName === "SELECT") {
+          if (box.value) params.set(box.name, box.value);
+          return;
+        }
         var active = box && box.querySelector(".chip.active");
         if (!active) return;
         Object.keys(active.dataset).forEach(function (k) {
@@ -77,7 +74,6 @@
       });
     }
     if (el.hasAttribute("data-paged") && state.page > 1) params.set("page", state.page);
-    if (el.hasAttribute("data-sortable") && state.sort) params.set("sort", state.sort);
     var qs = params.toString();
     return qs ? base + "?" + qs : base;
   }
@@ -89,17 +85,6 @@
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (html) {
         if (seq !== el._seq || html === null || html === el._lastHtml) return;  // unchanged: don't touch the DOM
-        // preserve scroll across the swap: horizontal on the inner table (on mobile the table
-        // itself is the overflow-x scroller), and vertical on a .scroll-y container (the
-        // monitoring container list refreshes its HTML every poll, which would otherwise jump
-        // the reader back to the top)
-        var scroller = el.querySelector("table.jobs, table.actions, table.ledger, table.library");
-        // the vertical scroller is usually inside the panel, but a couple of panels carry
-        // .scroll-y on themselves — that element survives the swap, so restore it directly
-        var selfScrolls = el.classList.contains("scroll-y");
-        var vscroller = selfScrolls ? el : el.querySelector(".scroll-y");
-        var sx = scroller ? scroller.scrollLeft : 0;
-        var sy = vscroller ? vscroller.scrollTop : 0;
         // sections the reader opened stay open, matched by data-key
         var open = Array.prototype.map.call(
           el.querySelectorAll("details[data-key][open]"), function (d) { return d.dataset.key; });
@@ -109,14 +94,6 @@
         });
         el._lastHtml = html;
         if (el._onSwap) el._onSwap();  // let a panel re-apply state the swap just wiped
-        if (sx) {
-          var next = el.querySelector("table.jobs, table.actions, table.ledger, table.library");
-          if (next) next.scrollLeft = sx;
-        }
-        if (sy) {
-          var vnext = selfScrolls ? el : el.querySelector(".scroll-y");
-          if (vnext) vnext.scrollTop = sy;
-        }
       })
       .catch(function () {});
   }
@@ -128,22 +105,6 @@
 
   var panels = Array.prototype.slice.call(document.querySelectorAll("[data-src]"));
   function refreshAll() { panels.forEach(refresh); }
-
-  // "refresh in Ns" countdown: any element with data-countdown-for="<panel id>" tracks that
-  // panel's poll cycle, so the label always matches the real interval.
-  function attachCountdown(el, interval) {
-    if (!el.id) return null;
-    var label = document.querySelector('[data-countdown-for="' + el.id + '"]');
-    if (!label) return null;
-    var next = Date.now() + interval;
-    var tick = function () {
-      var left = Math.max(0, Math.round((next - Date.now()) / 1000));
-      label.textContent = "refresh in " + left + "s";
-    };
-    tick();
-    setInterval(tick, 1000);
-    return function () { next = Date.now() + interval; tick(); };
-  }
 
   // a timed refresh must not pull a field out from under someone filling it in
   function inUse(el) {
@@ -163,39 +124,34 @@
     refresh(el);
     var interval = parseInt(el.dataset.interval || "3000", 10);
     if (interval > 0) {
-      var reset = attachCountdown(el, interval);
       setInterval(function () {
         if (!document.hidden && !inUse(el)) refresh(el);
-        if (reset) reset();
       }, interval);
     }
   });
 
-  // Paging and column sorting are table behaviours, not page-specific ones: any panel with
-  // data-paged / data-sortable gets them from its own [data-page] / [data-sort] children.
+  // any panel with data-paged pages through its own [data-page] children
   panels.forEach(function (el) {
-    if (!el.hasAttribute("data-paged") && !el.hasAttribute("data-sortable")) return;
+    if (!el.hasAttribute("data-paged")) return;
     el.addEventListener("click", function (e) {
       var pager = e.target.closest("[data-page]");
       if (pager && !pager.disabled) {
         state.page = parseInt(pager.dataset.page, 10) || 1;
         refresh(el);
-        return;
-      }
-      var sorter = e.target.closest("[data-sort]");
-      if (sorter) {
-        state.sort = sorter.dataset.sort || "";
-        state.page = 1;  // a re-sort invalidates the current page number
-        refresh(el);
+        // the next page starts at its top, not where the button was
+        (el.closest(".card") || el).scrollIntoView({ block: "start" });
       }
     });
-    // a th carrying role="button" has to answer Enter and Space like one
-    el.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      var sorter = e.target.closest("[data-sort]");
-      if (!sorter) return;
-      e.preventDefault();
-      sorter.click();
+  });
+
+  // a <select> named in data-chip-filters is a filter group too
+  document.querySelectorAll("[data-chip-filters]").forEach(function (el) {
+    el.dataset.chipFilters.split(",").forEach(function (id) {
+      var box = document.getElementById(id.trim());
+      if (box && box.tagName === "SELECT") box.addEventListener("change", function () {
+        state.page = 1;
+        refreshAll();
+      });
     });
   });
 
@@ -218,6 +174,7 @@
   function applyDates() {
     state.start = fromEl ? fromEl.value : "";
     state.end = toEl ? toEl.value : "";
+    state.page = 1;
     if (state.start || state.end) {
       var rf = document.getElementById("range-filter");
       if (rf) rf.querySelectorAll(".chip").forEach(function (c) { c.classList.remove("active"); });
@@ -231,10 +188,11 @@
     if (toEl) toEl.value = "";
     state.start = ""; state.end = "";
     var rf = document.getElementById("range-filter");
-    var def = rf && rf.querySelector('[data-range="30d"]');
+    var def = _active;  // back to where the page started
     if (rf) rf.querySelectorAll(".chip").forEach(function (c) { c.classList.remove("active"); });
     if (def) def.classList.add("active");
-    state.range = "30d";
+    state.range = (def && def.dataset.range) || "30d";
+    state.page = 1;
     refreshAll();
   });
 
@@ -266,25 +224,9 @@
     });
   });
 
-  // close an open edit dialog when clicking outside it or pressing Escape. A native <details>
-  // only closes by clicking its <summary> again; clicking the summary or inside the (fixed,
-  // on mobile) form is still contained in the element, so those don't count as "outside".
-  document.addEventListener("click", function (e) {
-    document.querySelectorAll("details.edit[open]").forEach(function (d) {
-      if (!d.contains(e.target)) d.removeAttribute("open");
-    });
-  });
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") return;
-    document.querySelectorAll("details.edit[open]").forEach(function (d) {
-      d.removeAttribute("open");
-    });
-  });
-
   window.Panels = {
     state: state,
     refresh: refresh,
     refreshAll: refreshAll,
-    activeData: activeData,
   };
 })();

@@ -7,33 +7,63 @@ be fetching and rendering.
 
 from __future__ import annotations
 
-import json
-from datetime import datetime
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from orchestrator.config import AlertRule
-from orchestrator.util import human_bytes, human_duration, humanize_days
+from orchestrator.queue import Job
+from orchestrator.util import human_bytes, humanize_days
+from orchestrator.web.localtime import local
+from orchestrator.web.outcomes import STEP_WORDS
 
-#: tone class for the reusable `.remaining` gauge, per alert severity.
+#: the colour of a disk's bar, per alert severity.
 DISK_TONE = {"ok": "", "warn": "warn", "crit": "over"}
 
 #: alert-event kind → badge tone (recovery reads as "ok", everything else by severity).
 EVENT_TONE = {"recovery": "ok", "deescalate": "warn"}
+EVENT_WORDS = {"alert": "Started", "reminder": "Still going", "recovery": "Back to normal",
+               "escalate": "Got worse", "deescalate": "Got better"}
 
 
-def decorate(a: dict) -> dict:
-    """Add a human 'change' string (what the step actually did) and a short filename."""
-    change = ""
-    after = a.get("after")
-    if after:
-        try:
-            change = (json.loads(after) or {}).get("detail", "")
-        except (ValueError, TypeError):
-            change = ""
-    a = dict(a)
-    a["change"] = change or (a.get("error") or "")
-    a["file"] = (a.get("path") or "").rsplit("/", 1)[-1]
-    a["elapsed"] = human_duration(a.get("duration_ms"))
-    return a
+def job_title(job: Job) -> str:
+    """A job by the name of what it works on. Labels are written for the notifications and the
+    log, where "re-run Some.File.mkv" is useful; on a page the file's own name is enough."""
+    label = job.label or "A job"
+    if label.startswith("re-run "):
+        return label.removeprefix("re-run ").rsplit(".", 1)[0]
+    if label.startswith("library scan"):
+        return "Library scan" + label.removeprefix("library scan").replace(" — ", ", ")
+    return label
+
+
+def running_row(job: Job) -> dict:
+    return {
+        "id": job.id, "label": job_title(job), "progress": job.progress,
+        "step": STEP_WORDS.get(job.current_step or "", job.current_step or "Starting"),
+        "note": (job.progress_note or "").replace(" · ", ", "),
+    }
+
+
+def waiting_note(job: Job, tz: ZoneInfo) -> str:
+    """Why a waiting job is not next in line, or "" when it simply waits its turn."""
+    if not job.not_before or datetime.fromisoformat(job.not_before) <= datetime.now(UTC):
+        return ""
+    at = f"{local(job.not_before, tz):%H:%M}"
+    if job.attempts:
+        return f"Failed {times(job.attempts)}, trying again at {at}"
+    return f"On hold until {at}"
+
+
+def times(n: int) -> str:
+    return "once" if n == 1 else f"{n} times"
+
+
+def pager(page: int, size: int, total: int) -> dict:
+    """The numbers under a paged list (``_pager.html``)."""
+    pages = max(1, -(-total // size))
+    page = min(max(1, page), pages)
+    return {"page": page, "pages": pages, "total": total,
+            "first": (page - 1) * size + 1 if total else 0, "last": min(page * size, total)}
 
 
 def rule_tone(value: float, rule: AlertRule) -> str:
@@ -46,22 +76,21 @@ def rule_tone(value: float, rule: AlertRule) -> str:
 
 
 def container_row(c, watch: set[str]) -> dict:
-    """Presentation for one container: state badge tone/label + human CPU/mem cells."""
+    """One container: what state it is in, and what it is using."""
     if not c.up:
-        tone, label = "fail", c.state or "down"
+        tone, label = "fail", (c.state or "down").capitalize()
     elif c.health == "unhealthy":
-        tone, label = "warn", "unhealthy"
+        tone, label = "warn", "Running, but not healthy"
     elif c.health == "starting":
-        tone, label = "queued", "starting"
+        tone, label = "", "Starting"
     else:
-        tone, label = "ok", (c.health or "running")
-    cpu = f"{c.cpu_pct:.1f}%" if c.cpu_pct is not None else "—"
+        tone, label = "ok", "Running"
+    using = []
+    if c.cpu_pct is not None:
+        using.append(f"{c.cpu_pct:.1f}% processor")
     if c.mem_used is not None:
-        mem_pct = (c.mem_used / c.mem_limit * 100) if c.mem_limit else 0
-        mem = f"{human_bytes(c.mem_used)}" + (f" · {mem_pct:.0f}%" if c.mem_limit else "")
-    else:
-        mem = "—"
-    return {"name": c.name, "tone": tone, "label": label, "cpu": cpu, "mem": mem,
+        using.append(f"{human_bytes(c.mem_used)} memory")
+    return {"name": c.name, "tone": tone, "label": label, "using": ", ".join(using),
             "watched": c.name in watch}
 
 

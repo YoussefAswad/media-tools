@@ -1,26 +1,18 @@
 {% from "_source_state.html" import panel %}
-{% set off %}Container monitoring is off. Enable <code>monitoring.docker</code> in Config
+{% set off %}Container monitoring is off. Enable <code>monitoring.docker</code> in Settings
   (needs the Docker socket bind-mounted).{% endset %}
-{% set unreachable %}Docker socket unreachable — check the <code>/var/run/docker.sock</code> mount
+{% set unreachable %}Docker is not answering. Check the <code>/var/run/docker.sock</code> mount
   and that the process is in the socket's group.{% endset %}
 {% call panel(enabled, status, off, unreachable, empty=not rows,
               empty_msg="No containers reported.",
-              collecting_msg="Collecting container stats…") %}
-<div class="scroll-y">
-  <table class="actions">
-    <thead>
-      <tr><th>Container</th><th>State</th><th>CPU</th><th>Memory</th></tr>
-    </thead>
-    <tbody>
-      {% for r in rows %}
-      <tr>
-        <td class="nowrap{% if r.watched %} watched{% endif %}">{{ r.name }}</td>
-        <td><span class="badge {{ r.tone }}">{{ r.label }}</span></td>
-        <td class="nowrap">{{ r.cpu }}</td>
-        <td class="nowrap">{{ r.mem }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+              collecting_msg="Reading the containers…") %}
+{% macro row(r) %}
+<li><div class="line"><span class="name">{{ r.name }}</span><span class="nowrap"><i class="dot {{ r.tone }}"></i>{{ r.label }}</span></div>
+  {% if r.using or r.watched %}<p class="muted">{{ r.using }}{% if r.watched %}{{ ". " if r.using }}Alerts if it stops{% endif %}</p>{% endif %}</li>
+{% endmacro %}
+<p class="muted">{{ rows|length - bad|length }} of {{ rows|length }} running normally</p>
+{% if bad %}<ul class="rows">{% for r in bad %}{{ row(r) }}{% endfor %}</ul>{% endif %}
+<details class="fold" data-key="containers"><summary>Show {{ "the others" if bad else "all" }}</summary>
+  <ul class="rows">{% for r in rows if r not in bad %}{{ row(r) }}{% endfor %}</ul>
+</details>
 {% endcall %}

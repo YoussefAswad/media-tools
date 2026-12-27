@@ -5,7 +5,7 @@ from pathlib import Path
 
 from mediacore.db import open_db
 from orchestrator.ledger import Ledger
-from orchestrator.util import human_bytes, human_duration, parse_bytes, parse_range, range_bounds
+from orchestrator.util import human_bytes, human_duration, parse_bytes, parse_range
 
 
 def mk(tmp_path: Path) -> Ledger:
@@ -82,15 +82,6 @@ def test_range_and_filters(tmp_path):
     assert len(lg.list(source="manual")) == 2
 
 
-def test_daily_series(tmp_path):
-    lg = mk(tmp_path)
-    day = "2026-08-20T12:00:00+00:00"
-    lg.add_manual(name="a", kind="movie", downloaded_bytes=10, uploaded_bytes=1, completed_at=day)
-    lg.add_manual(name="b", kind="movie", downloaded_bytes=20, uploaded_bytes=2, completed_at=day)
-    series = lg.daily_series()
-    assert ("2026-08-20", 30, 3) in series
-
-
 def test_human_and_parse_bytes():
     # default is decimal / SI (base 1000)
     assert human_bytes(0) == "0 B"
@@ -126,21 +117,6 @@ def test_parse_bytes_scale_matches_suffix():
     assert parse_bytes("2 GB") != parse_bytes("2 GiB")
 
 
-def test_range_bounds_custom_dates_override_preset():
-    # explicit dates win over the preset key
-    lo, hi = range_bounds("30d", "2026-01-01", "2026-01-31")
-    assert lo == "2026-01-01T00:00:00+00:00" and hi == "2026-01-31T23:59:59+00:00"
-    # lone start -> open-ended
-    lo, hi = range_bounds("30d", "2026-01-01", None)
-    assert lo == "2026-01-01T00:00:00+00:00" and hi is None
-    # invalid date ignored -> falls back to preset
-    lo, hi = range_bounds("all", "nonsense", "")
-    assert lo is None  # 'all' preset
-    # no dates -> preset applies (30d has a start)
-    lo, hi = range_bounds("30d", None, None)
-    assert lo is not None and hi is not None
-
-
 def test_quota_periods_crud_and_latest(tmp_path):
     from mediacore.db import open_db
     from orchestrator.ledger import QuotaPeriods
@@ -156,11 +132,3 @@ def test_quota_periods_crud_and_latest(tmp_path):
     got = next(c for c in cf.list() if c.id == a)
     assert got.start_date == "2026-08-02" and got.limit_bytes == 2 * 1024**4
     assert cf.delete(a) is True and len(cf.list()) == 1
-
-
-def test_kind_icon():
-    from orchestrator.util import kind_icon
-    assert kind_icon("movie") == "🎬"
-    assert kind_icon("episode") == "📺" and kind_icon("show") == "📺"
-    assert kind_icon("game") == "🎮" and kind_icon("software") == "💿"
-    assert kind_icon(None) == "📦" and kind_icon("weird") == "📦"

@@ -100,50 +100,26 @@ body {
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { max-width: 1100px; margin: 22px auto; padding: 0 16px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+/* a card scrolled to must clear the sticky header */
 .card {
+  scroll-margin-top: 72px;
   background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 16px 18px; margin-bottom: 16px;
 }
 .card h2 { margin: 0 0 12px; font-size: 17px; line-height: 1.3; }
 .muted { color: var(--muted); font-weight: 400; }
-.empty { padding: 8px 0; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px;
-     text-transform: uppercase; letter-spacing: .03em; padding: 4px 8px; }
-td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: top; }
-td a { color: var(--accent); text-decoration: none; }
+main a { color: var(--accent); }
 .nowrap { white-space: nowrap; }
-.path { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══════════════════════════════════════════════════════════════════════
    COMPONENTS
    ═══════════════════════════════════════════════════════════════════════ */
-.badge {
-  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px;
-  font-weight: 600; color: var(--on-accent); background: var(--skip);
-}
-.badge.ok, .badge.done { background: var(--ok); }
-.badge.queued { background: var(--accent); }
-.badge.processing { background: var(--warn); }
-.badge.failed, .badge.dead, .badge.fail { background: var(--fail); }
-.badge.skip, .badge.canceled { background: var(--skip); }
-.badge.warn { background: var(--warn); }
-.row-actions { display: flex; gap: 8px; }
-/* worker pause/drain status in the dashboard toolbar */
-.worker-panel { display: inline-flex; }
-.worker-status { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.worker-status form { display: inline; margin: 0; }
 button {
   background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px;
   padding: 7px 14px; font-weight: 600; cursor: pointer;
 }
 button:hover { filter: brightness(1.08); }
-button.mini { padding: 3px 10px; font-size: 12px; }
-button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
 .err, pre.err { color: var(--fail); background: var(--code); padding: 10px 12px;
   border-radius: 8px; white-space: pre-wrap; font-size: 13px; }
-.err-row code { color: var(--fail); font-size: 12px; }
 code { background: var(--code); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
 textarea {
   width: 100%; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -152,49 +128,17 @@ textarea {
 }
 .ok-toast { color: var(--ok); font-weight: 600; }
 
-/* --- summary tiles --- */
-.summary { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
-@media (max-width: 760px) { .summary { grid-template-columns: repeat(3, 1fr); } }
-.tile {
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 16px; border-left: 4px solid var(--skip);
-}
-.tile.ok { border-left-color: var(--ok); }
-.tile.fail, .tile.over { border-left-color: var(--fail); }
-.tile.warn { border-left-color: var(--warn); }
-.tile.queued { border-left-color: var(--accent); }
-.tile.skip { border-left-color: var(--skip); }
-.tile-value { font-size: 26px; font-weight: 700; line-height: 1; }
-.tile-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
-
 /* --- toolbar + search + chips --- */
 .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
-.toolbar #search {
-  flex: 1; min-width: 220px; padding: 9px 13px; border-radius: 9px;
-  border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 14px;
-}
+.toolbar #search { flex: 1 1 220px; }
 .filters { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .chip {
   background: transparent; color: var(--muted); border: 1px solid var(--border);
   border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .chip.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-button.danger { color: var(--on-accent); background: var(--fail); }
-button.ghost.danger { background: transparent; color: var(--fail); border: 1px solid var(--border); }
-
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
-/* linked widget headers on the overview dashboard (click → the widget's full tab) */
-.card-head h2 a { color: inherit; text-decoration: none; }
-.card-head h2 a:hover { color: var(--accent); }
-.card-head h2 a::after { content: " →"; color: var(--muted); font-weight: 400; }
-/* --- app + change cells --- */
-.app { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.app.radarr { color: #e0a458; }
-.app.sonarr { color: #5a9bd8; }
-.change { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-actions form { display: inline; }
-
 /* --- YAML editor with highlight overlay --- */
 .editor { position: relative; }
 #yaml-highlight, #yaml-editor {
@@ -217,271 +161,16 @@ button.ghost.danger { background: transparent; color: var(--fail); border: 1px s
 .y-com { color: var(--muted); font-style: italic; }
 .y-punc { color: var(--muted); }
 
-/* Horizontal scroll for anything wider than its card. Tables used to get this only inside the
-   small-screen media query, so a table that grew a column overflowed its card on desktop
-   instead — which is exactly what the ledger did when it gained "downloaded by"/"counts toward". */
-.scroll { overflow-x: auto; }
-
-/* --- downloads ledger --- */
-.badge.type { background: var(--skip); }
-.badge.manual { background: #c678dd; }
-.entry-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
-.entry-form.inline { grid-template-columns: repeat(2, 1fr); margin-top: 8px; }
-.entry-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
-.entry-form label.wide { grid-column: 1 / -1; }
-.entry-form input, .entry-form select {
-  padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--card); color: var(--fg); font-size: 14px;
-}
-.entry-form .row-actions { grid-column: 1 / -1; }
-.ledger form.assign select {
-  max-width: 150px; padding: 3px 6px; font-size: 12px;
-  background: var(--card); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 6px;
-}
-.ledger details.edit { display: inline; }
-/* the summary toggle is styled to match the mini ghost buttons beside it (button.mini/.ghost
-   are scoped to <button>, so a <summary> needs the box styles restated here) */
-.ledger details.edit > summary {
-  display: inline-block; list-style: none; cursor: pointer;
-  padding: 3px 10px; font-size: 12px; font-weight: 600; line-height: 1.4;
-  background: transparent; color: var(--muted);
-  border: 1px solid var(--border); border-radius: 8px;
-}
-.ledger details.edit > summary:hover { filter: brightness(1.08); }
-.ledger details.edit[open] > summary { color: var(--fg); border-color: var(--accent); }
-.ledger details.edit > summary::-webkit-details-marker { display: none; }
-.ledger details.edit[open] > form {
-  position: absolute; z-index: 10; margin-top: 6px; width: 460px; max-width: 90vw;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
-  box-shadow: 0 8px 30px rgba(0,0,0,.25);
-}
-
-/* --- day chart (CSS bars, theme-aware, no external libs) --- */
-.chart-legend { display: flex; gap: 16px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-.chart-legend .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: middle; margin-right: 5px; }
-.chart-legend .sw.down { background: var(--accent); }
-.chart-legend .sw.up { background: var(--warn); }
-.chart-bars { display: flex; align-items: flex-end; gap: 3px; height: 206px; overflow-x: auto; padding-top: 6px; padding-bottom: 26px; }
-.bar-col { display: flex; flex-direction: column; align-items: center; min-width: 14px; flex: 1; height: 100%; }
-.bar-stack { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; height: 160px; }
-.bar { width: 100%; border-radius: 2px 2px 0 0; min-height: 0; }
-.bar.down { background: var(--accent); }
-.bar.up { background: var(--warn); }
-.bar-x { font-size: 9px; color: var(--muted); margin-top: 4px; transform: rotate(-45deg); white-space: nowrap; }
-
-/* --- custom date range --- */
-.daterange { display: inline-flex; align-items: center; gap: 6px; }
-.daterange input[type="date"] {
-  padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px;
-  background: var(--card); color: var(--fg); font-size: 13px;
-}
-
-/* --- remaining (quota) card --- */
-.remaining {
-  display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 16px 20px; margin-bottom: 16px; border-left: 5px solid var(--ok);
-}
-.remaining.warn { border-left-color: var(--warn); }
-.remaining.over { border-left-color: var(--fail); }
-.remaining-value { font-size: 30px; font-weight: 700; line-height: 1; }
-.remaining.over .remaining-value { color: var(--fail); }
-.remaining .over-tag { font-size: 14px; font-weight: 600; color: var(--fail); text-transform: uppercase; }
-.remaining-label { color: var(--muted); font-size: 13px; margin-top: 6px; }
-.remaining-bar-wrap { flex: 1; min-width: 200px; }
-.remaining-bar { height: 12px; background: var(--code); border-radius: 999px; overflow: hidden; }
-.remaining-fill { height: 100%; background: var(--ok); border-radius: 999px; }
-.remaining.warn .remaining-fill { background: var(--warn); }
-.remaining.over .remaining-fill { background: var(--fail); }
-.remaining-sub { font-size: 12px; margin-top: 6px; }
-
-/* --- monitoring disk list: space the gauges off the card header, and drop the last card's
-   trailing margin so the enclosing card padding stays even --- */
-.mon-list { margin-top: 14px; }
-.mon-list .remaining:last-child { margin-bottom: 0; }
-
-/* --- monitoring container list: watched containers stand out --- */
-td.watched { font-weight: 700; }
-td.watched::before { content: "★ "; color: var(--warn); }
-/* --- monitoring system tiles (inside the System card) --- */
-/* auto-fit so tiles wrap into a comfortable grid instead of cramming all into one narrow row
-   (esp. inside the half-width System widget on the overview) */
-.summary.sys { margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
-.sys-cpu { margin-top: 12px; font-size: 12px; }
-
-/* cap the container list height; scroll inside with the header pinned */
-.scroll-y { max-height: 360px; overflow-y: auto; }
-.scroll-y thead th {
-  position: sticky; top: 0; z-index: 1;
-  background: var(--card); box-shadow: inset 0 -1px 0 var(--border);
-}
-/* Split each gauge into two equal columns so the usage bar is the SAME width on every card.
-   Otherwise the label column sizes to its text and a row carrying a growth estimate
-   (e.g. "+50 MB/day · >3 years to full") squeezes its bar narrower than a row without one. */
-.mon-list .remaining-main { flex: 1 1 0; min-width: 200px; }
-.mon-list .remaining-bar-wrap { flex: 1 1 0; }
-
-/* --- per-job live progress (active panel) --- */
-.jobbar { height: 6px; background: var(--code); border-radius: 999px; overflow: hidden; margin-top: 4px; max-width: 320px; }
-.jobbar-fill { height: 100%; background: var(--warn); border-radius: 999px; transition: width .4s ease; }
-.jobbar-note { font-size: 11px; color: var(--muted); margin-top: 2px; }
-
 /* --- mobile / small screens --- */
 @media (max-width: 640px) {
   main { padding: 0 10px; margin: 14px auto; }
   .card { padding: 12px 14px; border-radius: 10px; }
-
-  /* summary tiles: 2 across instead of 3/6. NB: do NOT force `.grid` to 2-col here — the
-     Active|Failed job cards use `.grid` and must stay single-column on phones (a running job's
-     progress content overflows a half-width card otherwise). `.grid` stays 1-col from the 760px
-     rule; `.summary.sys` keeps its own auto-fit. */
-  .summary { grid-template-columns: 1fr 1fr; }
-  .tile-value { font-size: 22px; }
-
-  /* toolbar wraps; search takes a full row */
-  .toolbar { gap: 8px; }
-  .toolbar #search { flex-basis: 100%; min-width: 0; order: -1; }
-  .chip { padding: 5px 10px; font-size: 12px; }
-
-  /* wide tables scroll horizontally inside their panel instead of overflowing the page */
-  table.jobs, table.actions, table.ledger, table.library {
-    display: block; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch;
-  }
-
-  /* live progress must not force the Step column (and thus the card) wide:
-     the bar shrinks and the note wraps instead of being a long nowrap string */
-  .jobbar { max-width: 120px; }
-  .jobbar-note { white-space: normal; word-break: break-word; max-width: 120px; }
-
-  /* The edit form can't flow inside the row: the ledger table is a horizontally-scrolling,
-     white-space:nowrap block on mobile, which would trap the form in its last cell off-screen.
-     Lift it out as a fixed bottom-sheet so it escapes the table's overflow entirely. */
-  .ledger details.edit[open] > form,
-  details.edit[open] > form {
-    position: fixed; left: 8px; right: 8px; bottom: 8px; top: auto;
-    width: auto; max-width: none; max-height: 82vh; overflow-y: auto;
-    z-index: 50; margin-top: 0; white-space: normal;
-    box-shadow: 0 -6px 30px rgba(0,0,0,.35);
-  }
-  .entry-form, .entry-form.inline { grid-template-columns: 1fr; }
-
-  /* remaining/disk gauges: drop the 200px min-widths so each column can shrink and stack full-width
-     instead of overflowing a narrow phone */
-  .remaining { gap: 12px; }
-  .remaining-value { font-size: 24px; }
-  .remaining-bar-wrap,
-  .mon-list .remaining-main,
-  .mon-list .remaining-bar-wrap { min-width: 0; flex-basis: 100%; }
-  .chart-bars { height: 176px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
    PAGES
    ═══════════════════════════════════════════════════════════════════════ */
-/* --- Config tab: the generated settings reference --- */
-.schema-section { margin-bottom: 22px; }
-.schema-section h3 { margin: 0 0 2px; font-size: 14px; }
-.schema-section h3 code { background: none; padding: 0; color: var(--accent); font-size: 14px; }
-.schema-summary { margin: 0 0 8px; font-size: 12.5px; }
-table.schema { font-size: 13px; }
-table.schema td { vertical-align: top; }
-table.schema .schema-default { font-size: 12px; }
-@media (max-width: 760px) {
-  table.schema { display: block; overflow-x: auto; white-space: nowrap; }
-}
-
-/* --- Library tab --- */
-/* an auto-fit grid: the tile count varies from 5 to 8 (probe errors and 'queued for re-run'
-   only get a tile when they are non-zero), and the min is sized so even 8 stay on one row */
-.summary.lib { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-.summary.lib .tile-value { font-size: 22px; }
-.summary.lib .tile-value.small { font-size: 17px; }
-/* a running scan is the page's headline: break out of the tile grid and span it */
-.summary.lib .scan-live { grid-column: 1 / -1; padding: 2px 4px 0; }
-.summary.lib .scan-live .jobbar { max-width: none; }
-.summary.lib .scan-live .jobbar-fill { background: var(--accent); }
-
-/* the Est. Δ convention, spelled out where touch users can read it (was a th title=) */
-.legend { font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
-.legend .saving, .legend .growth { font-weight: 600; }
-
-/* `table-layout: fixed` is what actually keeps this table inside its card: with auto layout the
-   two ellipsised columns each reserve their max-width and the row sums wider than the container.
-   Fixed layout makes `width: 100%` binding, so the columns divide the card instead of pushing
-   past it, and the panel keeps an overflow guard for very narrow desktop windows. */
-#library-panel { overflow-x: auto; }
-table.library { table-layout: fixed; }
-table.library td { vertical-align: middle; }
-table.library th.check, table.library td.check { width: 26px; padding-right: 0; }
-table.library th.c-file { width: 36%; }
-table.library th.c-size { width: 88px; }
-table.library th.c-delta { width: 112px; }
-table.library th.c-state { width: 112px; }
-/* the truncating lines size to whatever the column ends up being, not to a fixed pixel budget */
-table.library .sub {
-  font-size: 11.5px; max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-table.library .libname { overflow-wrap: anywhere; }
-table.library th.num, table.library td.num { text-align: right; font-variant-numeric: tabular-nums; }
-table.library .badge + .badge { margin-left: 4px; }
-/* click-to-sort headers: the arrow only appears on the active column, so the header row stays
-   quiet until it is telling you something */
-table.library th.sortable { cursor: pointer; user-select: none; }
-table.library th.sortable:hover { color: var(--accent); }
-table.library th.sortable::after { content: " ↕"; opacity: .35; font-size: 10px; }
-table.library th.sortable.sorted { color: var(--accent); }
-table.library th.sortable.sorted::after { content: " ↓"; opacity: 1; }
-table.library th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.saving { color: var(--ok); font-weight: 600; }
-.growth { color: var(--warn); font-weight: 600; }
-.fail-text { color: var(--fail); font-size: 12px; }
-
-.pager { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-.pager .chip[disabled] { opacity: .45; cursor: default; }
-.pager-note { margin-left: auto; font-size: 12px; }
-table.roots { max-width: 560px; margin-top: 10px; }
-.entry-form label.check { flex-direction: row; align-items: center; gap: 8px; }
-.entry-form label.check input { width: auto; }
-
-@media (max-width: 760px) {
-  /* On a phone the generic wide-table rule turns this into a horizontal scroller — which puts
-     the checkbox, the one control you must reach to do anything, on the side you scroll away
-     from. Stack each row as a card instead: the file, then what would happen to it, then the
-     numbers on one line, with the checkbox pinned top-left where a thumb lands.
-     Overrides the generic `table.jobs, table.actions, table.ledger, table.library` block above,
-     so it has to come after it. */
-  table.library { display: block; overflow-x: visible; white-space: normal; }
-  /* The headers carry sorting AND select-all-on-page, so they can't just be hidden. They
-     become a control strip: the page checkbox, then the sort options as chips. */
-  table.library thead { display: block; }
-  table.library thead tr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-                           padding: 0 0 10px; border: 0; }
-  table.library thead th { display: inline-block; padding: 0; width: auto; }
-  table.library thead th.c-do { display: none; }  /* "Would do" is the one column you can't sort by */
-  table.library thead th.check { position: static; }
-  table.library thead th.sortable {
-    border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; font-size: 12px;
-  }
-  table.library thead th.sortable.sorted { border-color: var(--accent); }
-  table.library tbody, table.library tr, table.library td { display: block; width: auto; }
-  table.library tr {
-    position: relative; border-top: 1px solid var(--border);
-    padding: 10px 0 10px 30px;
-  }
-  table.library td { border: 0; padding: 2px 0; }
-  table.library td.check { position: absolute; left: 0; top: 12px; padding: 0; width: auto; }
-  table.library td.libname { font-weight: 600; }
-  /* size and est. delta read as one line of stats rather than two orphaned right-aligned cells */
-  table.library td.num { display: inline-block; text-align: left; margin-right: 14px;
-                         font-size: 13px; color: var(--muted); }
-  table.library td.num .saving, table.library td.num .growth { font-size: 13px; }
-  table.library .sub { max-width: 100%; }
-  .pager-note { margin-left: 0; flex-basis: 100%; }
-}
-
-/* --- Overview and Internet --- */
+/* --- shared by every page --- */
 @media (max-width: 760px) { .chip { min-height: 40px; padding: 0 14px; } }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .page-head h1 { margin: 0; font-size: 22px; line-height: 1.25; }
@@ -546,6 +235,9 @@ div.people > * { border-top: 1px solid var(--border); padding: 8px 0; }
 summary { cursor: pointer; }
 .people summary, .rows summary { list-style: none; padding: 8px 0; }
 .people summary::-webkit-details-marker, .rows summary::-webkit-details-marker { display: none; }
+.rows .fold { margin-top: 4px; }
+.rows .fold > summary::before { content: "\25B8"; display: inline-block; width: 15px; }
+.rows .fold[open] > summary::before { content: "\25BE"; }
 .people summary .name::before, .rows summary .name::before {
   content: ""; display: inline-block; margin-right: 8px;
   border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0;
@@ -583,15 +275,56 @@ summary { cursor: pointer; }
 .stack label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
 .stack .pair { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 /* 16px, or iOS zooms the page when a field gets focus */
-.stack input, .stack select, .devices select, .counts select {
+.stack input:not([type="checkbox"]), .stack select, .devices select, .counts select,
+.picker input, .picker select, #search {
   min-height: 44px; min-width: 0; width: 100%; padding: 0 12px; font: inherit; font-size: 16px;
   color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 8px;
 }
 .stack .pair select, .devices select, .counts select { width: auto; max-width: 160px; }
 .line.counts { align-items: center; margin-top: 6px; }
 
-form.assign { display: inline-flex; gap: 6px; }
-form.assign select { max-width: 200px; }
+/* labelled filters in a row that wraps to fit; full width on a phone */
+.picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; flex: 1 1 100%; }
+@media (max-width: 760px) { .picker .wide { grid-column: 1 / -1; } }
+.picker label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.dates { flex: 1 1 100%; margin: 0; }
+.dates .stack { max-width: 420px; }
+
+.line.mid { align-items: center; }
+.grow { flex: 1; min-width: 0; }
+.cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 860px) { .cols.even { grid-template-columns: minmax(0, 1fr); } }
+.back { display: inline-block; padding: 10px 0; margin: -8px 0; }
+.path-full { overflow-wrap: anywhere; font-size: 13px; }
+.btns.split { justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--alert-border); }
+.fold.tight { margin-top: -6px; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* --- Library --- */
+.picks { padding-bottom: 12px; }
+.pick { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.stack .pick { display: flex; }
+.pick input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent); }
+.files > li { display: flex; align-items: flex-start; gap: 4px; }
+.files .pick { min-width: 36px; }
+.files summary .name { font-weight: 500; }
+/* what is picked, and the one thing to do with it, always in reach of a thumb */
+.selbar {
+  position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: space-between; gap: 12px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px;
+  box-shadow: 0 -4px 20px rgba(0,0,0,.18);
+}
+.selbar[hidden] { display: none; }
+@media (max-width: 760px) { .selbar { bottom: calc(62px + env(safe-area-inset-bottom)); } }
+
+/* --- Settings --- */
+.key { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  /* the text and its colouring sit on top of each other, so both change size together */
+  #yaml-highlight, #yaml-editor { font-size: 16px; }
+  #yaml-editor { height: 60vh; }
+}
 
 /* never let the page itself scroll sideways */
 body { overflow-x: hidden; }

@@ -1,0 +1,16 @@
+{% include "_running.html" %}
+{% if waiting %}
+<ul class="rows">
+  {% for j in waiting %}
+  <li class="line mid">
+    <div class="grow"><a class="name" href="/jobs/{{ j.id }}">{{ j.label }}</a>
+      {% if j.note %}<p class="muted">{{ j.note }}</p>{% endif %}</div>
+    <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="btn plain" aria-label="Cancel {{ j.label }}">Cancel</button></form>
+  </li>
+  {% endfor %}
+</ul>
+{% if more %}<p class="muted note">And {{ more }} more waiting. Search to find one.</p>{% endif %}
+{% endif %}
+{% if not running and not waiting %}
+<p class="muted">{% if narrowed %}Nothing running or waiting matches.{% elif paused %}Processing is paused, and nothing is waiting.{% else %}Nothing to do. New downloads start here on their own.{% endif %}</p>
+{% endif %}

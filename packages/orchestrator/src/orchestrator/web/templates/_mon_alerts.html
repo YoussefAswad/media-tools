@@ -1,19 +1,13 @@
+<div class="page-head"><div><h1>System</h1>
+  <p>{% if alerts %}{{ alerts|length }} thing{{ '' if alerts|length == 1 else 's' }} to look at{% else %}Nothing wrong right now{% endif %}</p></div></div>
 {% if alerts %}
-<table class="actions">
-  <thead>
-    <tr><th>Severity</th><th>What</th><th>Detail</th><th>Since</th></tr>
-  </thead>
-  <tbody>
+<section class="card alert" aria-label="Alerts">
+  <ul class="rows">
     {% for a in alerts %}
-    <tr>
-      <td><span class="badge {{ a.badge }}">{{ a.severity }}</span></td>
-      <td class="nowrap">{{ a.label }}</td>
-      <td>{{ a.detail }}</td>
-      <td class="nowrap muted">{{ a.since }}</td>
-    </tr>
+    <li><div class="line"><strong><i class="dot {{ 'fail' if a.crit else 'warn' }}"></i>{{ a.label }}</strong>
+      <span class="muted nowrap">since {{ a.since }}</span></div>
+      {% if a.detail %}<p>{{ a.detail }}</p>{% endif %}</li>
     {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<div class="empty muted">No active alerts — all clear.</div>
+  </ul>
+</section>
 {% endif %}

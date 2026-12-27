@@ -33,6 +33,33 @@ STEP_WORDS = {
     "scan": "Scanning the library",
 }
 
+NOTHING = "Nothing to change"
+
+#: an audit row's ``tool`` -> the part of the job it records.
+TOOL_WORDS = {
+    "ledger": "Download record",
+    "quality-check": "Track check",
+    "mkvprune": "File clean-up",
+    "seasonal-shift": "Episode number",
+    "jellyfin": "Jellyfin",
+    "library": "Library scan",
+}
+
+#: The steps' own fixed phrases. Anything not here is shown as the step wrote it.
+_DETAILS = {
+    "nothing to prune/re-encode": NOTHING,
+    "no offset config for show": "This show keeps its numbers",
+    "no offset for this season": "This season keeps its numbers",
+    "filename not SxxExx": "The file name has no episode number to change",
+    "no findings": "No problems found",
+    "torrent not found in qBittorrent": "The download was no longer in qBittorrent",
+    "library scan triggered (item not found)": "Asked Jellyfin to look for new files",
+}
+
+#: What was done -> what would be done, for a file that has not been touched yet.
+_WOULD = {"removed": "remove", "made": "make", "converted": "convert",
+          "repackaged": "repackage", "kept": "keep"}
+
 _EPISODE = re.compile(r"S\d{2,}E\d{2,}")
 
 
@@ -100,6 +127,37 @@ def _shift(detail: str) -> list[str]:
     return [f"renumbered to {numbers[0]}" if numbers else "renumbered"]
 
 
+def _sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def step_text(action: Mapping) -> str:
+    """What one step did, for the job's own page."""
+    detail = _detail(action)
+    if action["result"] == "fail":
+        return (action.get("error") or detail or "No reason recorded").strip()
+    if detail in _DETAILS:
+        return _DETAILS[detail]
+    if action["result"] == "ok" and action["tool"] == "mkvprune":
+        return _sentence(", ".join(_prune(detail))) or "Done"
+    if action["result"] == "ok" and action["tool"] == "seasonal-shift":
+        return _sentence(", ".join(_shift(detail)))
+    if detail.startswith("findings: "):
+        return f"Found: {detail.removeprefix('findings: ')}"
+    blank = "Skipped" if action["result"] == "skip" else "Done"
+    return _sentence(detail.replace(" · ", ", ")) or blank
+
+
+def would_do(summary: str) -> str:
+    """The Library's stored decision for a file, as what is going to happen to it."""
+    words = [part.partition(" ") for part in _prune(summary)]
+    return _sentence(", ".join(f"{_WOULD.get(verb, verb)}{gap}{rest}" for verb, gap, rest in words))
+
+
+def did(summary: str) -> str:
+    return _sentence(", ".join(_prune(summary)))
+
+
 def outcome(actions: Iterable[Mapping]) -> tuple[str, bool]:
     """``(sentence, failed)`` for one job's audit rows, oldest first.
 
@@ -121,6 +179,5 @@ def outcome(actions: Iterable[Mapping]) -> tuple[str, bool]:
         elif a["tool"] == "library":
             done.append(_detail(a).replace(" · ", ", "))
     if not done:
-        return "Nothing to change", False
-    text = ", ".join(done)
-    return text[0].upper() + text[1:], False
+        return NOTHING, False
+    return _sentence(", ".join(done)), False

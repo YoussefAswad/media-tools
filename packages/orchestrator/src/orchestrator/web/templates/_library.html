@@ -1,96 +1,42 @@
-{# The wrapper always renders (even with no rows) because the bulk-enqueue confirmation reads the
-   filter-set totals off it at submit time — see library.js. #}
+{# The wrapper always renders, even with no rows: the confirmation reads the totals for the whole
+   filter set off it when "select all" is used (see library.js). #}
 <div class="lib-rows"
      data-matching-count="{{ matching.count }}"
      data-matching-delta="{{ matching.delta }}"
      data-matching-unknown="{{ matching.unknown }}"
      data-cap="{{ max_enqueue }}">
 {% if not rows %}
-  <p class="muted empty">Nothing here. Run a scan, or widen the filters.</p>
+<p class="muted">{{ "No files match. Choose Everything to see the whole library." if indexed else "Nothing here until the first scan." }}</p>
 {% else %}
-<table class="library">
-  <thead>
-    <tr>
-      <th class="check"><input type="checkbox" id="lib-check-page" title="Select every file on this page"></th>
-      {# Sorting lives in the headers, where people look for it. It used to be a fourth chip
-         group in an already 19-control toolbar. #}
-      <th class="c-file sortable{{ ' sorted' if sort == 'name' }}" data-sort="name"
-          role="button" tabindex="0" aria-label="Sort by file name">File</th>
-      <th class="c-do">Would do</th>
-      <th class="num c-size sortable{{ ' sorted' if sort == 'size' }}" data-sort="size"
-          role="button" tabindex="0" aria-label="Sort by file size">Size</th>
-      <th class="num c-delta sortable{{ ' sorted' if sort == 'impact' }}" data-sort="impact"
-          role="button" tabindex="0" aria-label="Sort by estimated size change">Est. &Delta;</th>
-      <th class="c-state sortable{{ ' sorted' if sort == 'scanned' }}" data-sort="scanned"
-          role="button" tabindex="0" aria-label="Sort by when the row was last scanned">State</th>
-    </tr>
-  </thead>
-  <tbody>
-  {% for r in rows %}
-    <tr>
-      <td class="check">
-        {% if r.needs_work %}
-          {# the delta rides on the checkbox so a selection spanning several pages can still be
-             totalled without re-querying: library.js keeps path -> delta as it goes. #}
-          <input type="checkbox" class="libsel" value="{{ r.path }}"
-                 data-delta="{{ r.delta_bytes }}" data-known="{{ r.delta_known }}"
-                 aria-label="Select {{ r.name }}">
-        {% endif %}
-      </td>
-      <td class="libname">
-        <span class="app {{ r.app }}">{{ "🎬" if r.app == "radarr" else "📺" }}</span>
-        {{ r.name }}
-        <div class="muted sub" title="{{ r.path }}">{{ r.path }}</div>
-      </td>
-      <td>
-        {% if r.error %}
-          <code class="fail-text">{{ r.error }}</code>
-        {% elif r.needs_work %}
-          {% if r.drop_subs %}<span class="badge queued">subs &times;{{ r.drop_subs }}</span>{% endif %}
-          {% if r.encode_audio %}<span class="badge processing">re-encode &times;{{ r.encode_audio }}</span>{% endif %}
-          {% if r.drop_audio %}<span class="badge fail" title="{{ r.original_lang or 'original language unknown' }}">audio &minus;{{ r.drop_audio }}</span>{% endif %}
-          {% if "remux" in r.reason_list %}<span class="badge">remux &rarr; mkv</span>{% endif %}
-          <div class="muted sub">{{ r.summary }}</div>
-        {% else %}
-          {# a pruned row keeps the summary of what the pipeline actually did to it #}
-          <span class="muted">{{ r.summary or "nothing to do" }}</span>
-        {% endif %}
-      </td>
-      <td class="num nowrap">{{ r.size_bytes|bytes }}</td>
-      <td class="num nowrap">
-        {% if not r.needs_work or not r.delta_bytes %}
-          <span class="muted">{{ "—" if r.delta_known else "?" }}</span>
-        {% else %}
-          <span class="{{ 'saving' if r.delta_bytes < 0 else 'growth' }}">
-            {{ "−" if r.delta_bytes < 0 else "+" }}{{ (r.delta_bytes if r.delta_bytes > 0 else -r.delta_bytes)|bytes }}{{ "" if r.delta_known else "?" }}
-          </span>
-        {% endif %}
-      </td>
-      <td class="nowrap">
-        {% if r.status == "error" %}<span class="badge fail">probe failed</span>
-        {% elif r.status == "queued" %}<span class="badge queued">queued</span>
-        {% elif r.status == "needs" %}<span class="badge warn">needs work</span>
-        {% elif r.status == "done" %}<span class="badge ok" title="pruned {{ r.pruned_at }}">pruned</span>
-        {% else %}<span class="badge ok">clean</span>{% endif %}
-        <div class="muted sub" title="last probed {{ r.scanned_at }}">{{ r.scanned_at[:10] }}</div>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{# The Est. Δ convention used to live only in a th title=, which touch users never see. #}
-<p class="legend muted">
-  <strong>Est. &Delta;</strong> counts dropped tracks as removed and re-encoded audio at its new
-  bitrate. <span class="saving">Green</span> reclaims space, <span class="growth">amber</span> adds
-  it — re-encoding to AC-3 buys player compatibility, not size. A trailing
-  <code>?</code> means the file doesn't report every track's size, so the figure is a floor
-  rather than a total.
-</p>
-<div class="pager">
-  <button type="button" class="chip" data-page="{{ page - 1 }}" {{ "disabled" if page <= 1 }}>&larr; Prev</button>
-  <span class="muted">{{ first }}–{{ last }} of {{ total }} · page {{ page }} / {{ pages }}</span>
-  <button type="button" class="chip" data-page="{{ page + 1 }}" {{ "disabled" if page >= pages }}>Next &rarr;</button>
-  <span class="muted pager-note">Bulk queue is capped at {{ max_enqueue }} files per submit.</span>
+{% if matching.count %}
+<div class="line mid picks">
+  <label class="pick"><input type="checkbox" id="lib-check-page"> <span>This page</span></label>
+  <button type="submit" class="btn plain" id="lib-all">Clean up all {{ matching.count }}</button>
 </div>
+{% endif %}
+<ul class="rows files">
+  {% for r in rows %}
+  <li>
+    {% if r.status == "needs" %}
+    {# the size change rides on the checkbox, so a selection made over several pages can be
+       totalled without asking again #}
+    <label class="pick"><input type="checkbox" class="libsel" value="{{ r.path }}"
+      data-delta="{{ r.delta }}" data-known="{{ r.known }}" aria-label="Select {{ r.name }}"></label>
+    {% endif %}
+    <details class="grow" data-key="{{ r.path }}">
+      <summary><span class="name">{{ r.name }}</span>
+        <p class="{{ 'bad' if r.status == 'error' else 'muted' }}">{{ r.text }}</p></summary>
+      <dl class="facts">
+        <div><dt>Size</dt><dd>{{ r.size|bytes }}{% if r.change %}, {{ r.change }}{% endif %}</dd></div>
+        {% if r.language %}<div><dt>Original language</dt><dd>{{ r.language }}</dd></div>{% endif %}
+        {% if r.done %}<div><dt>Cleaned up</dt><dd>{{ r.done }}</dd></div>{% endif %}
+        <div><dt>Last checked</dt><dd>{{ r.checked }}</dd></div>
+      </dl>
+      <p class="muted path-full">{{ r.path }}</p>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% with newer = "Back", older = "Next" %}{% include "_pager.html" %}{% endwith %}
 {% endif %}
 </div>

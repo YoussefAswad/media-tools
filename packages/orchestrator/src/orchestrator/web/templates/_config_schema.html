@@ -1,19 +1,12 @@
 {% for s in sections %}
-<section class="schema-section">
-  <h3><code>{{ s.name }}</code> <span class="muted">{{ s.title }}</span></h3>
-  {% if s.summary %}<p class="muted schema-summary">{{ s.summary }}</p>{% endif %}
-  <table class="schema">
-    <thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Notes</th></tr></thead>
-    <tbody>
-      {% for f in s.fields %}
-      <tr>
-        <td class="nowrap"><code>{{ f.name }}</code></td>
-        <td class="nowrap muted">{{ f.type }}</td>
-        <td class="nowrap"><code class="schema-default">{{ f.default or "—" }}</code></td>
-        <td class="muted">{{ f.help }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+<details class="fold"><summary>{{ s.name }}</summary>
+  {% if s.summary %}<p class="muted">{{ s.summary }}</p>{% endif %}
+  <ul class="rows">
+    {% for f in s.fields %}
+    <li><div class="line"><code class="key">{{ f.name }}</code><span class="muted">{{ f.type }}</span></div>
+      {% if f.default %}<p>Default: <code>{{ f.default }}</code></p>{% endif %}
+      {% if f.help %}<p class="muted">{{ f.help }}</p>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
 {% endfor %}

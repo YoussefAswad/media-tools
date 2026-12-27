@@ -1,86 +1,55 @@
 {% if not rows %}
-  <p class="muted empty">No downloads in this range.</p>
+<p class="muted">No downloads match.</p>
 {% else %}
-<div class="scroll">
-<table class="actions ledger">
-  <thead><tr>
-    <th>Name</th><th>Type</th><th>Source</th>
-    <th title="Which device's measured WAN usage these bytes come out of">Downloaded by</th>
-    <th title="Who these bytes count for. The default follows the device's owner.">Counts toward</th>
-    <th>Down</th><th>Up</th><th>Total</th><th>Completed</th><th></th>
-  </tr></thead>
-  <tbody>
+<p class="muted">{{ pager.total }} download{{ '' if pager.total == 1 else 's' }}, {{ total|size }}. Pick who each one was for.</p>
+<ul class="rows">
   {% for r in rows %}
-    <tr>
-      <td class="path" title="{{ r.name }}">{{ r.name }}{% if r.notes %} <span class="muted">— {{ r.notes }}</span>{% endif %}</td>
-      <td class="nowrap"><span class="badge type">{{ r.kind|icon }} {{ (r.kind or "—")|capitalize }}</span></td>
-      <td class="nowrap">
-        {% if r.source == "manual" %}<span class="badge manual">Manual</span>
-        {% elif r.app == "radarr" %}<span class="app radarr">🎬 Movie</span>
-        {% elif r.app == "sonarr" %}<span class="app sonarr">📺 Episode</span>
-        {% else %}<span class="muted">auto</span>{% endif %}
-        {% if r.edited and r.source != "manual" %}<span class="muted" title="hand-edited">✎</span>{% endif %}
-      </td>
-      {# Attribution posts on its own, never through the edit form beside it: changing whose
-         bytes these were must not mark the row hand-edited and stop qBittorrent refreshing how
-         many there were. #}
-      <td class="nowrap">
-        <form method="post" action="/quota/attribute/{{ r.id }}" class="assign">
+  <li>
+    <div class="line"><span class="name long">{{ r.name }}</span><span class="nowrap">{{ r.total|size }}</span></div>
+    <div class="line counts"><span class="muted">{{ r.when }}<br>{{ r.kind|capitalize or "Other" }}{{ ", added by hand" if r.manual else (", edited" if r.edited) }}</span>
+      {# Who a download was for is saved on its own, never through the edit form below: changing
+         whose bytes these were must not stop qBittorrent refreshing how many there were. #}
+      <form method="post" action="/quota/attribute/{{ r.id }}">
+        <input type="hidden" name="device" value="{{ r.device }}">
+        <select name="quota" aria-label="Who {{ r.name }} was for" onchange="this.form.submit()">
+          <option value="">{{ r.default }} (default)</option>
+          {% for t in targets %}<option value="{{ t.key }}"{{ ' selected' if t.key == r.target }}>{{ t.name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn plain">Save</button></noscript>
+      </form></div>
+    {% if r.notes %}<p class="muted">{{ r.notes }}</p>{% endif %}
+    <details class="fold" data-key="entry:{{ r.id }}">
+      <summary aria-label="Details of {{ r.name }}">Details</summary>
+      <p class="muted">{{ r.down|size }} down, {{ r.up|size }} up</p>
+      <form method="post" action="/quota/attribute/{{ r.id }}" class="stack">
+        <input type="hidden" name="quota" value="{{ r.quota }}">
+        <label class="wide">Downloaded by
           <select name="device" onchange="this.form.submit()">
-            <option value="" {{ 'selected' if not r.device else '' }}>
-              {{ server_device or "server" }} (default)</option>
-            {% for d in devices %}<option value="{{ d }}" {{ 'selected' if device_of[r.id] == d else '' }}>{{ d }}</option>{% endfor %}
-            {% if r.device and device_of[r.id] not in devices %}<option value="{{ r.device }}" selected>{{ r.device }}</option>{% endif %}
-          </select>
-          <input type="hidden" name="quota" value="{{ r.quota or '' }}">
-          <noscript><button class="mini" type="submit">set</button></noscript>
-        </form>
-      </td>
-      <td class="nowrap">
-        <form method="post" action="/quota/attribute/{{ r.id }}" class="assign">
-          <input type="hidden" name="device" value="{{ r.device or '' }}">
-          <select name="quota" onchange="this.form.submit()">
-            <option value="">{{ default_owner[r.id] }} (default)</option>
-            {% for t in targets %}<option value="{{ t.key }}" {{ 'selected' if chosen[r.id] == t.key else '' }}>{{ t.name }}</option>{% endfor %}
-          </select>
-          <noscript><button class="mini" type="submit">set</button></noscript>
-        </form>
-      </td>
-      <td class="nowrap">{{ r.downloaded_bytes|bytes }}</td>
-      <td class="nowrap">{{ r.uploaded_bytes|bytes }}</td>
-      <td class="nowrap"><strong>{{ r.total_bytes|bytes }}</strong></td>
-      {# the time is shown only when it is not midnight: every row predating the datetime field
-         stored a bare date, and rendering "00:00" against all of them would imply a precision
-         those rows never had. #}
-      <td class="muted nowrap" title="{{ r.completed_at or r.recorded_at }}">
-        {% set ts = r.completed_at or r.recorded_at %}{{ ts[:10] }}{% if ts[11:16] not in ('', '00:00') %}
-        <span class="muted">{{ ts[11:16] }}</span>{% endif %}</td>
-      <td class="row-actions nowrap">
-        <details class="edit">
-          <summary class="mini ghost" title="Edit">✎</summary>
-          <form method="post" action="/downloads/{{ r.id }}/edit" class="entry-form inline">
-            <label>Name<input name="name" value="{{ r.name }}" required></label>
-            <label>Type
-              <select name="kind">
-                {% for k in kinds %}<option value="{{ k }}" {{ 'selected' if r.kind == k else '' }}>{{ k|icon }} {{ k|capitalize }}</option>{% endfor %}
-                {% if r.kind and r.kind not in kinds %}<option value="{{ r.kind }}" selected>{{ r.kind }}</option>{% endif %}
-              </select>
-            </label>
-            <label>Downloaded<input name="downloaded" value="{{ r.downloaded_bytes|bytes }}"></label>
-            <label>Uploaded<input name="uploaded" value="{{ r.uploaded_bytes|bytes }}"></label>
-            <label>Completed (UTC)<input name="completed_at" type="datetime-local" value="{{ (r.completed_at or '')[:16] }}"></label>
-            <label class="wide">Notes<input name="notes" value="{{ r.notes or '' }}"></label>
-            <div class="row-actions"><button type="submit" class="mini">save</button></div>
-          </form>
-        </details>
-        <form method="post" action="/downloads/{{ r.id }}/delete"
-              onsubmit="return confirm('Delete this entry?')">
-          <button class="mini ghost danger" title="Delete">✕</button>
-        </form>
-      </td>
-    </tr>
+            <option value="">{{ server_device or "The server" }} (default)</option>
+            {% for d in devices %}<option value="{{ d }}"{{ ' selected' if r.device_label == d }}>{{ d }}</option>{% endfor %}
+            {% if r.device and r.device_label not in devices %}<option value="{{ r.device }}" selected>{{ r.device }}</option>{% endif %}
+          </select></label>
+        <noscript><button class="btn plain">Save</button></noscript>
+      </form>
+      <form method="post" action="/downloads/{{ r.id }}/edit" class="stack">
+        <input type="hidden" name="tz" value="{{ tz }}">
+        <label class="wide">Name<input name="name" value="{{ r.name }}" required></label>
+        <label class="wide">Kind
+          <select name="kind">
+            {% for k in kinds %}<option value="{{ k }}"{{ ' selected' if r.kind == k }}>{{ k|capitalize }}</option>{% endfor %}
+            {% if r.kind and r.kind not in kinds %}<option value="{{ r.kind }}" selected>{{ r.kind|capitalize }}</option>{% endif %}
+          </select></label>
+        <label>Downloaded<input name="downloaded" value="{{ r.down|bytes }}"></label>
+        <label>Uploaded<input name="uploaded" value="{{ r.up|bytes }}"></label>
+        <label class="wide">Finished ({{ tz }})<input name="completed_at" type="datetime-local" value="{{ r.moment }}"></label>
+        <label class="wide">Notes<input name="notes" value="{{ r.notes }}"></label>
+        <button class="btn wide">Save</button>
+      </form>
+      <form method="post" action="/downloads/{{ r.id }}/delete" onsubmit="return confirm('Delete this entry? Its file is not touched.')">
+        <button class="btn plain danger">Delete entry</button></form>
+    </details>
+  </li>
   {% endfor %}
-  </tbody>
-</table>
-</div>
+</ul>
+{% include "_pager.html" %}
 {% endif %}

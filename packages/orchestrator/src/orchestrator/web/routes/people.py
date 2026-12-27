@@ -60,8 +60,20 @@ def ui_net_setup(request: Request) -> HTMLResponse:
             "size": f"{number} {unit}" if number else "No limit",
             "too_close": bool(plan) and limit >= plan * _TOO_CLOSE,
         })
+    pots = []
+    for key, bucket in buckets.items():
+        if cfg.destination(key) != (key, ""):
+            continue  # one person's own: it is their row
+        number, unit = limit_parts(bucket.allocation_bytes)
+        pots.append({
+            "key": key, "name": cfg.label_of(key), "limit": number,
+            "default": key == cfg.default_quota,
+            "unit": unit if number else limit_parts(plan)[1],
+            "size": f"{number} {unit}" if number else "No limit",
+        })
     return partial(request, "_net_setup.html", {
         "rows": sorted(rows, key=lambda r: r["name"].casefold()),
+        "pots": sorted(pots, key=lambda r: r["name"].casefold()),
         "units": PLAN_UNITS, "unit": limit_parts(plan)[1],
     })
 
@@ -138,6 +150,13 @@ def _new_key(cfg: QuotasConfig, name: str) -> str:
     return key
 
 
+def _set_allocation(bucket: dict, limit: int) -> dict:
+    out = {k: v for k, v in bucket.items() if k != "allocation"}
+    if limit:
+        out["allocation"] = " ".join(limit_parts(limit))
+    return out
+
+
 def _with_limit(cfg: QuotasConfig, key: str, limit: int, people: dict, quotas: dict) -> str | None:
     """Put a limit on someone, or take it off. Returns the quota whose limit changed.
 
@@ -150,11 +169,7 @@ def _with_limit(cfg: QuotasConfig, key: str, limit: int, people: dict, quotas: d
     if own is None:
         people[key].pop("quota", None)
         own = key
-    number, unit = limit_parts(limit)
-    bucket = dict(quotas.get(own, {}))
-    bucket.pop("allocation", None)
-    if limit:
-        bucket["allocation"] = f"{number} {unit}"
+    bucket = _set_allocation(quotas.get(own, {}), limit)
     bucket.pop("shared", None)
     quotas[own] = bucket
     return own
@@ -226,6 +241,29 @@ def people_delete(request: Request, key: str) -> Response:
     people.pop(key)
     devices = {d: who for d, who in cfg.devices.items() if who != key}
     _save(services, people=people, quotas=quotas, devices=devices)
+    return _done()
+
+
+@router.post("/quota/{key}/limit")
+def quota_limit(
+    request: Request, key: str, limit: str = Form(""), limit_unit: str = Form("")
+) -> Response:
+    """The limit of a share several people use, such as the household's."""
+    services = services_of(request)
+    cfg = _on_disk(services).quotas
+    size = parse_limit(limit, limit_unit)
+    if cfg.destination(key) != (key, ""):
+        return _done()
+    if size is None:
+        return _done("share")
+    bucket = cfg.resolved_quotas()[key]
+    if size != bucket.allocation_bytes:
+        quotas = _plain(cfg.quotas)
+        # a share that exists only by being the default has to be written down to carry a limit
+        quotas[key] = _set_allocation(
+            quotas.get(key, bucket.model_dump(exclude_defaults=True)), size)
+        _save(services, quotas=quotas)
+        services.quota_periods.clear_quota_alert(key)
     return _done()
 
 

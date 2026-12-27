@@ -1,50 +1,26 @@
 {% from "_source_state.html" import panel %}
-{% set off %}Per-device WAN usage is off. Enable <code>monitoring.router</code>.{% endset %}
-{% set down %}Router unreachable — check <code>monitoring.router.url</code> and the password.{% endset %}
+{% set off %}Internet use is not being measured. Turn on <code>monitoring.router</code> in Settings.{% endset %}
+{% set down %}The router is not answering. Check <code>monitoring.router.url</code> and the password.{% endset %}
 {#
   "Paused" is deliberately not routed through the unreachable branch: the router is presumably
   fine, and saying it is unreachable would send someone debugging a network that is not broken.
 #}
 {% call panel(enabled, status, off, down, empty=not rows and not paused_until,
-              empty_msg="Collecting — the first poll only sets a baseline.") %}
+              empty_msg="Reading the router for the first time…") %}
   {% if paused_until %}
-    <div class="empty muted">
-      Polling paused for {{ minutes_left }} more minutes so the router's admin session is free.
-    </div>
+  <p class="muted">Paused for {{ minutes_left }} more minutes, so its own settings page can be used.</p>
   {% else %}
-  <div class="mon-list">
-    <div class="summary">
-      <div class="tile ok">
-        <div class="tile-value">{{ rate_rx|bytes }}/s</div>
-        <div class="tile-label">Down now</div>
-      </div>
-      <div class="tile skip">
-        <div class="tile-value">{{ rate_tx|bytes }}/s</div>
-        <div class="tile-label">Up now</div>
-      </div>
-      <div class="tile">
-        <div class="tile-value">{{ rows|length }}</div>
-        <div class="tile-label">Devices</div>
-      </div>
-      <div class="tile">
-        <div class="tile-value small">{{ today|bytes }}</div>
-        <div class="tile-label">Household today</div>
-      </div>
-    </div>
-    <table class="actions">
-      <thead><tr><th>Device</th><th>Link</th><th>Down now</th><th>Up now</th></tr></thead>
-      <tbody>
+  <dl class="facts">
+    <div><dt>Down now</dt><dd>{{ rate_rx|bytes }}/s</dd></div>
+    <div><dt>Up now</dt><dd>{{ rate_tx|bytes }}/s</dd></div>
+    <div><dt>Used since {{ today_from }}</dt><dd>{{ today|size }}</dd></div>
+  </dl>
+  <details class="fold" data-key="wan-now"><summary>{{ rows|length }} device{{ '' if rows|length == 1 else 's' }} connected</summary>
+    <ul class="rows">
       {% for r in rows %}
-        <tr>
-          <td class="path" title="{{ r.mac }}">{{ r.host }}</td>
-          <td class="nowrap muted">{{ r.kind or "—" }}</td>
-          <td class="nowrap">{{ r.curr_rx|bytes }}/s</td>
-          <td class="nowrap">{{ r.curr_tx|bytes }}/s</td>
-        </tr>
+      <li><div class="line"><span class="name">{{ r.name }}</span><span class="muted">{% if r.rx or r.tx %}{{ r.rx|bytes }}/s down, {{ r.tx|bytes }}/s up{% else %}Quiet{% endif %}</span></div></li>
       {% endfor %}
-      </tbody>
-    </table>
-    {% if last_poll %}<p class="muted">Last poll {{ last_poll }}Z</p>{% endif %}
-  </div>
+    </ul></details>
+  {% if last_poll %}<p class="muted note">Read at {{ last_poll }}</p>{% endif %}
   {% endif %}
 {% endcall %}

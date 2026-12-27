@@ -1,12 +1,14 @@
-{% macro fields(name, limit, unit) %}
-<label class="wide">Name<input name="name" value="{{ name }}" maxlength="60" required></label>
+{% macro size(limit, unit) %}
 <label class="wide">Limit for each plan period
   <span class="pair"><input name="limit" inputmode="decimal" value="{{ limit }}" placeholder="No limit">
     <select name="limit_unit" aria-label="Unit">{% for u in units %}<option{{ ' selected' if u == unit }}>{{ u }}</option>{% endfor %}</select></span>
 </label>
 {% endmacro %}
+{% macro fields(name, limit, unit) %}
+<label class="wide">Name<input name="name" value="{{ name }}" maxlength="60" required></label>
+{{ size(limit, unit) }}
+{% endmacro %}
 <p class="muted">A limit only warns, it never cuts anyone off.</p>
-{% if rows %}
 <ul class="rows">
   {% for p in rows %}
   <li>
@@ -22,8 +24,19 @@
     </details>
   </li>
   {% endfor %}
+  {% for p in pots %}
+  <li>
+    <details data-key="pot-setup:{{ p.key }}">
+      <summary><div class="line"><span class="name">{{ p.name }}, shared</span><span class="nowrap">{{ p.size }}</span></div>
+        {% if p.default %}<p class="muted">Everyone without a limit of their own counts here.</p>{% endif %}</summary>
+      <form method="post" action="/quota/{{ p.key|urlencode }}/limit" class="stack">
+        {{ size(p.limit, p.unit) }}
+        <button class="btn wide">Save</button>
+      </form>
+    </details>
+  </li>
+  {% endfor %}
 </ul>
-{% endif %}
 <details class="fold" data-key="person-add">
   <summary>Add a person</summary>
   <form method="post" action="/people/add" class="stack">

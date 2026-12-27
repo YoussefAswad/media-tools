@@ -1,0 +1,35 @@
+<section class="card{{ ' alert' if over }}">
+  {% if job.status == "processing" %}
+  {% with running = [running] %}{% include "_running.html" %}{% endwith %}
+  {% else %}
+  <h2>{{ words }}</h2>
+  {% endif %}
+  {% if job.error %}<p>{{ job.error }}</p>{% endif %}
+  <dl class="facts">
+    <div><dt>Added</dt><dd>{{ added }}</dd></div>
+    <div><dt>Last change</dt><dd>{{ updated }}</dd></div>
+    <div><dt>Tried</dt><dd>{{ tries }}</dd></div>
+  </dl>
+  {% if job.status != "processing" %}
+  <div class="btns">
+    {% if job.status in ("dead", "failed", "canceled") %}<form method="post" action="/jobs/{{ job.id }}/retry"><button class="btn">Try again</button></form>
+    {% elif job.status == "queued" %}<form method="post" action="/jobs/{{ job.id }}/cancel"><button class="btn plain">Cancel</button></form>{% endif %}
+    <form method="post" action="/jobs/{{ job.id }}/delete" onsubmit="return confirm('Remove this from the list? The file itself is not touched.')"><button class="btn plain danger">Remove from the list</button></form>
+  </div>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Step by step</h2>
+  {% if steps %}
+  <ul class="rows">
+    {% for s in steps %}
+    <li>
+      <div class="line"><span class="name"><i class="dot {{ s.result if s.result != 'skip' }}"></i>{{ s.name }}</span>
+        <span class="muted nowrap">{{ s.when }}{% if s.took %}, {{ s.took }}{% endif %}</span></div>
+      <p class="{{ 'bad' if s.result == 'fail' else 'muted' }}">{{ s.text }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if steps[-1].path %}<p class="muted note path-full">{{ steps[-1].path }}</p>{% endif %}
+  {% else %}<p class="muted">Nothing recorded yet.</p>{% endif %}
+</section>

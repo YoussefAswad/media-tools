@@ -4,9 +4,6 @@
 // Loaded after poll.js, which it reaches through window.Panels.
 (function () {
   var state = window.Panels.state;
-  var refresh = window.Panels.refresh;
-  var refreshAll = window.Panels.refreshAll;
-  var activeData = window.Panels.activeData;
 
   // Decimal (base-1000) formatting, matching the server's `human_bytes` so the number in the
   // confirmation reads the same as the one in the table it came from.
@@ -20,17 +17,17 @@
   // "+840 MB" / "−1.20 GB" / "" when there is nothing to say. `unknown` counts files that don't
   // report every track's size, so the figure is a floor — say so rather than quoting it flat.
   function deltaPhrase(delta, unknown) {
-    if (!delta) return unknown ? "Size change couldn't be estimated for " + unknown + " file(s)." : "";
+    if (!delta) return unknown ? "The size change is not known for " + unknown + " of them." : "";
     var s = "Estimated size change: " + (delta < 0 ? "\u2212" : "+") + fmtBytes(delta);
     s += delta < 0 ? " reclaimed." : " added.";
-    if (unknown) s += " " + unknown + " file(s) only partly counted, so the real figure is larger.";
+    if (unknown) s += " " + unknown + " of them are only partly counted, so it could be more.";
     return s;
   }
 
   var libPanel = document.getElementById("library-panel");
   if (libPanel) {
     var libForm = document.getElementById("library-form");
-    var countEl = document.getElementById("lib-selcount");
+    var bar = document.getElementById("lib-bar");
     var queueBtn = document.getElementById("lib-queue");
     var clearBtn = document.getElementById("lib-clear");
     // path -> {delta, known}: the delta travels with the selection so a pick spanning several
@@ -54,10 +51,8 @@
 
     var syncSelection = function () {
       var n = selected.size;
-      countEl.textContent = n ? "\u2014 " + n + " selected" : "\u2014 nothing selected";
-      queueBtn.disabled = n === 0;
-      queueBtn.textContent = n ? "Queue " + n + " selected" : "Queue selected";
-      clearBtn.hidden = n === 0;
+      bar.hidden = n === 0;
+      queueBtn.textContent = "Clean up " + n + (n === 1 ? " file" : " files");
       var boxes = libPanel.querySelectorAll("input.libsel");
       var wholePage = boxes.length > 0;
       boxes.forEach(function (b) {
@@ -91,27 +86,20 @@
       syncSelection();
     });
 
+    // a scan can finish while the page is open; never move the list under someone picking from it
+    setInterval(function () {
+      if (!document.hidden && !selected.size && !libPanel.querySelector("details[open]")) {
+        window.Panels.refresh(libPanel);
+      }
+    }, 60000);
+
     clearBtn.addEventListener("click", function () { selected.clear(); syncSelection(); });
 
-    // the scan form starts open on first run (nothing indexed = one useful action)
-    var scanToggle = document.getElementById("scan-toggle");
-    var scanPanel = document.getElementById("scan-panel");
-    if (scanToggle && scanPanel) {
-      scanToggle.addEventListener("click", function () {
-        scanPanel.hidden = !scanPanel.hidden;
-        scanToggle.setAttribute("aria-expanded", String(!scanPanel.hidden));
-      });
-    }
-
-    document.getElementById("lib-refresh").addEventListener("click", function () {
-      libPanel._lastHtml = null;  // the html may be byte-identical; force the swap anyway
-      refreshAll();
-    });
-
-    // "Select all matching" is a submit button: it only raises the flag and lets the normal
-    // submit run, because form.submit() would skip the submit handler that writes the filters.
-    document.getElementById("lib-all").addEventListener("click", function () {
-      document.getElementById("lib-flag-all").value = "1";
+    // "Clean up all" is a submit button: it only raises the flag and lets the normal submit run,
+    // because form.submit() would skip the submit handler that writes the filters. It arrives
+    // with the panel, so the click is caught here rather than on the button.
+    libPanel.addEventListener("click", function (e) {
+      if (e.target.closest("#lib-all")) document.getElementById("lib-flag-all").value = "1";
     });
 
     // Queueing rewrites every selected file in place and can run for hours — the one action in
@@ -135,12 +123,12 @@
       }
       if (!n) return false;
       var lines = [
-        all ? "Queue all " + n + " matching files?" : "Queue " + n + " selected file(s)?",
+        "Clean up " + (all ? "all " : "") + n + (n === 1 ? " file?" : " files?"),
       ];
-      if (cap && n > cap) lines.push("Only the first " + cap + " will be queued (per-submit cap).");
+      if (cap && n > cap) lines.push("Only the first " + cap + " go in one time.");
       var d = deltaPhrase(delta, unknown);
       if (d) lines.push(d);
-      lines.push("Each file is remuxed and rewritten in place. This can take hours.");
+      lines.push("Each file is rewritten in place. This can take hours, and new downloads wait their turn.");
       return window.confirm(lines.join("\n\n"));
     }
 
@@ -156,8 +144,8 @@
       }
       document.getElementById("lib-flag-q").value = state.q;
       document.getElementById("lib-flag-app").value = state.app;
-      document.getElementById("lib-flag-status").value = activeData("lib-status", "status");
-      document.getElementById("lib-flag-reason").value = activeData("lib-reason", "reason");
+      document.getElementById("lib-flag-status").value = document.getElementById("lib-status").value;
+      document.getElementById("lib-flag-reason").value = document.getElementById("lib-reason").value;
       // whatever is submitted has left the tab: don't carry it into the next visit
       try { sessionStorage.removeItem(STORE); } catch (e) { /* ignore */ }
       if (all) return;

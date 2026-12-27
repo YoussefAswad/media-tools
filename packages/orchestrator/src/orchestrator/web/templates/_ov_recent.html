@@ -1,13 +1,5 @@
 {% if rows %}
-<ul class="rows">
-  {% for r in rows %}
-  <li>
-    <div class="line">{% if r.id %}<a class="name" href="/jobs/{{ r.id }}">{{ r.label }}</a>{% else %}<span class="name">{{ r.label }}</span>{% endif %}
-      <span class="muted nowrap">{{ r.when }}</span></div>
-    <p class="{{ 'bad' if r.failed else 'muted' }}">{{ r.text }}</p>
-  </li>
-  {% endfor %}
-</ul>
+{% include "_done_rows.html" %}
 {% else %}
 <p class="muted">Nothing processed yet.</p>
 {% endif %}

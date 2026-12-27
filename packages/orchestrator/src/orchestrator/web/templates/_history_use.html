@@ -1,0 +1,25 @@
+{% from "_net_parts.html" import day_chart with context %}
+{% if not enabled %}
+<p class="muted">What each device uses is not being measured. Turn on <code>monitoring.router</code> in <a href="/config">Settings</a>.</p>
+{% elif not rows %}
+<p class="muted">Nothing recorded in these dates{% if tracked %}. Recording began on {{ tracked.since }}{% endif %}.</p>
+{% else %}
+<p class="big">{{ total|size }}</p>
+<p class="muted">{{ down|size }} down, {{ up|size }} up</p>
+{{ day_chart(chart, none) }}
+{% if tracked.pct is not none %}
+<p class="muted note">About {{ tracked.pct }}% of it was downloads listed on this page. The rest is streaming, updates, browsing and other devices.</p>
+{% else %}
+<p class="muted note">Recording began on {{ tracked.since }}.</p>
+{% endif %}
+<details class="fold" data-key="devices"><summary>{{ rows|length }} device{{ '' if rows|length == 1 else 's' }}</summary>
+<ul class="rows">
+  {% for r in rows %}
+  <li class="use-row">
+    <div class="line"><span class="name">{{ r.host }}</span><span class="nowrap">{{ r.total|size }}</span></div>
+    <div class="meter"><i class="neutral" style="width: {{ r.share }}%"></i></div>
+    <p class="muted">{{ r.rx|size }} down, {{ r.tx|size }} up{% if r.kind %}. {{ r.kind }}{% endif %}{% if r.addresses > 1 %}. Seen under {{ r.addresses }} addresses{% endif %}{% if r.rate %}. Using {{ r.rate|bytes }}/s now{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul></details>
+{% endif %}

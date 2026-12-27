@@ -174,6 +174,17 @@ class Audit:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def for_jobs(self, job_ids: list[str]) -> dict[str, list[dict]]:
+        """:meth:`for_job` for many jobs in one query. Jobs with no rows are absent."""
+        rows = self.db.execute(
+            f"SELECT * FROM actions WHERE job_id IN ({','.join('?' * len(job_ids))})"
+            " ORDER BY id ASC", job_ids,
+        ).fetchall()
+        out: dict[str, list[dict]] = {}
+        for r in rows:
+            out.setdefault(r["job_id"], []).append(dict(r))
+        return out
+
     def prune_old(self, days: int) -> int:
         """Delete SQLite ``actions`` rows older than ``days``. The JSONL files are the durable
         source of truth and are left untouched — this only trims the queryable mirror. Returns
