@@ -40,7 +40,7 @@
 {% else %}
 <p class="bad note">These add up to {{ result.attributed|size }}, but the router measured {{ result.household|size }}. Something is counted wrongly.</p>
 {% endif %}
-{% if not people %}<p class="muted note">Add people under <code>quotas.people</code> in Settings to say whose device is whose.</p>{% endif %}
+{% if not people %}<p class="muted note">Add people under <a href="#people">People and limits</a> to say whose device is whose.</p>{% endif %}
 {% if result.dropped %}<p class="muted note">{{ result.dropped|size }} of downloads could not be moved: more was marked than the device used in this period.</p>{% endif %}
 {% if result.before_record %}<p class="muted note">{{ result.before_record|size }} of downloads are from before recording began{% if first_day %} on {{ first_day }}{% endif %}, so they move nothing.</p>{% endif %}
 {% if unknown %}<p class="muted note">Some downloads count toward shares that no longer exist ({{ unknown|join(', ') }}). They stay with their device.</p>{% endif %}

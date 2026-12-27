@@ -10,6 +10,7 @@ The ledger is a subset, so the tab shows both rather than letting one stand in f
 from __future__ import annotations
 
 import datetime as _dt
+import re
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -25,12 +26,15 @@ from orchestrator.util import (
     parse_range,
     range_bounds,
 )
-from orchestrator.wan_usage import DeviceUsage, display_name, fold_identities
+from orchestrator.wan_usage import DeviceUsage, fold_identities
 from orchestrator.wan_usage import subtract as wan_subtract
 from orchestrator.web.deps import KINDS, back, page, partial, require_ui_auth, services_of
-from orchestrator.web.plan import plan_iec
+from orchestrator.web.plan import owner_name, plan_iec, target_key, target_options
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
+
+_MAC = re.compile(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+
 
 def _ledger_bounds(
     services: Services, range: str | None, start: str | None, end: str | None
@@ -71,7 +75,7 @@ def ui_ledger(
     lo, hi = _ledger_bounds(services, range, start, end)
     src = source if source in (QBITTORRENT, MANUAL) else None
     rows = services.ledger.list(start=lo, end=hi, kind=type or None, source=src, q=q)
-    cfg = services.config.quotas
+    cfg, who = services.config.quotas, services.devices()
     return partial(
         request,
         "_ledger.html",
@@ -82,9 +86,10 @@ def ui_ledger(
             # Attribution is edited per row, not through the byte-editing form beside it — see
             # Ledger.set_attribution for why the two must not share the `edited` flag.
             "devices": _device_options(services),
-            "quotas": [
-                {"key": k, "label": cfg.label_of(k)} for k in sorted(cfg.resolved_quotas())
-            ],
+            "targets": target_options(cfg),
+            "chosen": {r.id: target_key(cfg, r.quota) for r in rows},
+            "default_owner": {r.id: owner_name(cfg, who, r.device) for r in rows},
+            "device_of": {r.id: who.resolve(r.device) if r.device else "" for r in rows},
             "server_device": cfg.server_device,
         },
     )
@@ -97,11 +102,11 @@ def _device_options(services: Services) -> list[str]:
     fresh install (nothing seen yet) and on a household whose gaming PC has been off all period.
     """
     cfg = services.config.quotas
-    seen = [d.host for d in fold_identities(
-        services.wan.by_device(), services.config.monitoring.router.device_aliases
-    )]
-    named = [n for n in (cfg.server_device, cfg.games_device) if n]
-    return sorted(dict.fromkeys(seen + named + list(cfg.devices)))
+    who = services.devices()
+    named = [who.resolve(n) for n in (cfg.server_device, cfg.games_device) if n]
+    # An address in config is a device the router has already named, or has since forgotten.
+    listed = [who.resolve(n) for n in cfg.devices if not _MAC.fullmatch(n)]
+    return sorted(dict.fromkeys(who.labels() + named + listed))
 
 
 @router.get("/ui/ledger-summary", response_class=HTMLResponse)
@@ -245,7 +250,7 @@ def ui_wan_summary(
     # would be a second, contradicting answer to the question the table is already answering.
     devices = fold_identities(
         by_device,
-        services.config.monitoring.router.device_aliases,
+        services.devices(),
     )
     tiles: list[dict] = [
         {"value": human_bytes(down + up, iec=iec), "label": "Household WAN", "tone": "ok"},
@@ -308,8 +313,8 @@ def ui_wan_devices(
     end: str | None = None, units: str | None = None,
 ) -> HTMLResponse:
     services = services_of(request)
-    aliases = services.config.monitoring.router.device_aliases
-    rows = fold_identities(_wan_by_device(services, range, start, end), aliases)
+    who = services.devices()
+    rows = fold_identities(_wan_by_device(services, range, start, end), who)
     total = sum(r.total for r in rows)
     # Keyed by identity, not by MAC: a phone that has rotated its address since the window began
     # is one row here but a different MAC in the live snapshot, and joining on MAC showed it "—"
@@ -317,7 +322,7 @@ def ui_wan_devices(
     live: dict[str, int] = {}
     if _wan_live(services):
         for d in services.snapshot("wan").data.devices:
-            name = display_name(aliases, d.mac, d.host)
+            name = who.label(d.mac, d.host)
             live[name] = live.get(name, 0) + d.curr_rx + d.curr_tx
     return partial(
         request,

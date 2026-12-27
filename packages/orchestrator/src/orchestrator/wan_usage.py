@@ -45,6 +45,8 @@ from dataclasses import dataclass
 from mediacore.db import add_columns
 from mediacore.router import DeviceStats
 
+from orchestrator.devices import Directory, is_nameless
+
 log = logging.getLogger(__name__)
 
 _SCHEMA = """
@@ -263,13 +265,15 @@ class WanUsage:
                             d_rx = d_tx = 0
                             rejected += 1
                     if d_rx or d_tx:
+                        # a missing name must not erase the one this day already has
+                        host = None if is_nameless(dev.host, mac) else dev.host
                         self.db.execute(
                             "INSERT INTO wan_usage (day, mac, host, kind, rx, tx) "
                             "VALUES (?,?,?,?,?,?) "
                             "ON CONFLICT(day, mac) DO UPDATE SET "
                             "rx = rx + excluded.rx, tx = tx + excluded.tx, "
-                            "host = excluded.host, kind = excluded.kind",
-                            (day, mac, dev.host, dev.kind, d_rx, d_tx),
+                            "host = COALESCE(excluded.host, host), kind = excluded.kind",
+                            (day, mac, host, dev.kind, d_rx, d_tx),
                         )
                         counted_rx += d_rx
                         counted_tx += d_tx
@@ -370,16 +374,17 @@ class WanUsage:
 
         ``host``/``kind`` come from the most recent day that MAC appears, so a renamed device shows
         its current name rather than whatever it was called on the first day of the range — except
-        that a day on which the router reported *no* hostname (it stores the raw MAC then, which
-        happens while it is re-creating a host-table entry) never wins over a day that has a real
-        one. Otherwise one device would split into two identities, one named and one a bare MAC.
+        that a day on which the router reported *no* hostname (it gives the raw MAC or "Unknown"
+        then, which happens while it is re-creating a host-table entry) never wins over a day that
+        has a real one. The window may hold no such day: :meth:`names` looks at all of history.
         """
         clause, params = self._range_where(start, end)
         sql = (
             "SELECT mac, rx, tx, host, kind FROM ("
             "  SELECT mac, SUM(rx) OVER (PARTITION BY mac) rx, SUM(tx) OVER (PARTITION BY mac) tx,"
             "         host, kind, ROW_NUMBER() OVER (PARTITION BY mac"
-            "           ORDER BY (host IS NOT NULL AND host <> mac) DESC, day DESC) rn"
+            "           ORDER BY (host IS NOT NULL AND host <> mac"
+            "             AND lower(host) <> 'unknown') DESC, day DESC) rn"
             "  FROM wan_usage"
         )
         if clause:
@@ -387,11 +392,28 @@ class WanUsage:
         sql += ") WHERE rn = 1 ORDER BY (rx + tx) DESC"
         return [
             DeviceUsage(
-                macs=(r["mac"],), host=r["host"] or r["mac"], kind=r["kind"] or "",
+                macs=(r["mac"],),
+                host=r["mac"] if is_nameless(r["host"], r["mac"]) else r["host"],
+                kind=r["kind"] or "",
                 rx=r["rx"], tx=r["tx"],
             )
             for r in self.db.execute(sql, params).fetchall()
         ]
+
+    def names(self) -> dict[str, list[str]]:
+        """Every real name each MAC has ever reported, latest first.
+
+        All of history rather than a window, because this is what says who a device is: it must
+        not change its answer when the page switches to another period.
+        """
+        out: dict[str, list[str]] = {}
+        for r in self.db.execute(
+            "SELECT mac, host, MAX(day) last FROM wan_usage GROUP BY mac, host ORDER BY last DESC"
+        ).fetchall():
+            seen = out.setdefault(r["mac"], [])
+            if not is_nameless(r["host"], r["mac"]):
+                seen.append(r["host"])
+        return out
 
     def day_totals(self, day: str) -> dict[str, tuple[int, int]]:
         """One day's accumulated (rx, tx) per MAC, as of right now.
@@ -476,11 +498,10 @@ def reconcile(
 
 
 def display_name(aliases: Mapping[str, str] | None, mac: str, reported: str) -> str:
-    """The name a device is shown *and grouped* under.
+    """What the live router panel calls a device: its alias, else its reported name, else its MAC.
 
-    Configured alias, else the hostname the router reported, else the MAC. One definition, shared
-    by the stored table and the live snapshot, so the two panels never disagree about what a device
-    is called. The MAC lookup is case-insensitive because aliases are hand-written in YAML while
+    Not an identity. Anything that groups usage or says whose it is goes through
+    :class:`orchestrator.devices.Directory`. The MAC lookup is case-insensitive because aliases are hand-written in YAML while
     ``DeviceStats.mac`` is normalised to upper case.
     """
     if aliases:
@@ -491,17 +512,23 @@ def display_name(aliases: Mapping[str, str] | None, mac: str, reported: str) -> 
 
 
 def fold_identities(
-    rows: Iterable[DeviceUsage], aliases: Mapping[str, str] | None = None
+    rows: Iterable[DeviceUsage], directory: Directory | None = None
 ) -> list[DeviceUsage]:
     """Collapse per-MAC rows into one row per device, heaviest first.
 
     Pure, and deliberately not a method on :class:`WanUsage`: the store stays free of config, and
     the grouping rule — which is a *presentation* decision about what counts as one device — stays
-    unit-testable without a database.
+    unit-testable without a database. ``directory`` decides which MACs are one device; without
+    one the rows' own names have to do.
     """
+    rows = list(rows)
+    if directory is None:
+        directory = Directory({
+            r.macs[0]: [] if is_nameless(r.host, r.macs[0]) else [r.host] for r in rows
+        })
     folded: dict[str, DeviceUsage] = {}
     for row in rows:
-        name = display_name(aliases, row.macs[0], row.host)
+        name = directory.label(row.macs[0], row.host)
         prev = folded.get(name)
         folded[name] = (
             DeviceUsage(macs=row.macs, host=name, kind=row.kind, rx=row.rx, tx=row.tx)

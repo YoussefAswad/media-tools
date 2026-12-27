@@ -293,7 +293,7 @@ class Worker(threading.Thread):
         if not check.suspect:
             return
         heaviest = fold_identities(
-            self.services.wan.by_device(start=day, end=day), router.device_aliases
+            self.services.wan.by_device(start=day, end=day), self.services.devices()
         )
         top = (
             f" Heaviest device: {heaviest[0].host} ({human_bytes(heaviest[0].total)})."

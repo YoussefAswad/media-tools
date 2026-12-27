@@ -23,7 +23,8 @@ from mediacore.notify import Notifier
 from mediacore.qbit import QbitClient
 
 from orchestrator.alerts import AlertEngine, Channel, InAppChannel, NtfyChannel
-from orchestrator.config import OrchestratorConfig, load_orchestrator_config
+from orchestrator.config import OrchestratorConfig, QuotasConfig, load_orchestrator_config
+from orchestrator.devices import Directory
 from orchestrator.ledger import Ledger, QuotaPeriods
 from orchestrator.library import LibraryIndex
 from orchestrator.metrics import Metrics
@@ -111,14 +112,22 @@ class Services:
         WAN window still spans the full day, and the half belonging to the other period is taken
         off. Applied before folding, because the snapshot is keyed by MAC.
         """
-        aliases = self.config.monitoring.router.device_aliases
+        directory = self.devices()
         raw = self.wan.by_device(start=start, end=end)
         if subtract:
             raw = wan_subtract(raw, subtract)
-        devices = fold_identities(raw, aliases)
+        devices = fold_identities(raw, directory)
         rows = self.ledger.list(start=start, end=end, limit=100_000)
         return attribute(
-            devices, rows, self.config.quotas, wan_first_day=self.wan.first_day()
+            devices, rows, self.config.quotas, wan_first_day=self.wan.first_day(),
+            directory=directory,
+        )
+
+    def devices(self, quotas: QuotasConfig | None = None) -> Directory:
+        """Every device the router has reported, with its current name and owner."""
+        return Directory(
+            self.wan.names(), self.config.monitoring.router.device_aliases,
+            (quotas or self.config.quotas).devices,
         )
 
     def period_usage(self, period) -> Attribution:

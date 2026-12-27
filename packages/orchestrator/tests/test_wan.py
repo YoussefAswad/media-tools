@@ -11,6 +11,7 @@ import datetime as _dt
 import pytest
 from mediacore.db import open_db
 from mediacore.router import DeviceStats
+from orchestrator.devices import Directory
 from orchestrator.wan_usage import WanUsage, display_name, fold_identities, reconcile
 
 # The real line rate of the host this was built for (~30 Mbit VDSL, measured 3.78 MB/s). The
@@ -384,7 +385,9 @@ def test_an_alias_groups_macs_the_router_names_differently(usage: WanUsage) -> N
     usage.apply([_dev(mac="AA:BB", host="android-1234", rx=1_000),
                  _dev(mac="CC:DD", host="android-9999", rx=500)],
                 link_max_bytes_s=LINK, now=_T0 + _dt.timedelta(seconds=60))
-    folded = fold_identities(usage.by_device(), {"aa:bb": "phone", "CC:DD": "phone"})
+    folded = fold_identities(
+        usage.by_device(), Directory(usage.names(), {"aa:bb": "phone", "CC:DD": "phone"})
+    )
     assert len(folded) == 1
     assert folded[0].host == "phone" and folded[0].rx == 1_500
 

@@ -9,41 +9,42 @@ failure this design cannot tolerate is a total that looks reasonable and is wron
 from __future__ import annotations
 
 import datetime as _dt
-import logging
 
-import yaml
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
-from mediacore.config import parse_config, replace_mapping_block, save_text
 
-from orchestrator.config import OrchestratorConfig
-from orchestrator.services import Services
-from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
+from orchestrator.config import SHARED
+from orchestrator.web.deps import page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import day_label, local, to_utc, viewer_zone, zone
 from orchestrator.web.plan import (
     PLAN_UNITS,
     daily,
     limit_parts,
+    owner_name,
     parse_limit,
+    people_options,
     people_rows,
     plan_iec,
     plan_view,
+    target_key,
+    target_options,
     usage,
     window,
 )
-
-log = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
 #: downloads listed on the page itself; the rest are one tap away.
 _RECENT_DOWNLOADS = 6
 
-#: why a renewal was not saved, keyed by what the redirect carries.
+#: why a form was not saved, keyed by what the redirect carries.
 _ERRORS = {
     "date": "That date could not be read. Nothing was changed.",
     "future": "That time has not happened yet. Nothing was changed.",
     "limit": "That plan size could not be read. Nothing was changed.",
+    "name": "A person needs a name. Nothing was changed.",
+    "taken": "Someone with that name is already listed. Nothing was changed.",
+    "share": "That limit could not be read. Nothing was changed.",
 }
 
 
@@ -86,9 +87,12 @@ def ui_net_people(
     cfg = services.config.quotas
     result = usage(services, window(services, period))
     first = services.wan.first_day()
+    owners = people_options(cfg)
+    if owners:
+        owners.append({"key": SHARED, "name": "Everyone (shared)"})
     return partial(request, "_net_people.html", {
-        "rows": people_rows(result, cfg),
-        "people": _people_options(services),
+        "rows": people_rows(result, cfg, services.devices()),
+        "people": owners,
         "result": result,
         "unknown": result.unknown_targets,
         "first_day": day_label(_dt.date.fromisoformat(first)) if first else None,
@@ -102,7 +106,7 @@ def ui_net_downloads(
 ) -> HTMLResponse:
     services = services_of(request)
     cfg = services.config.quotas
-    tz = viewer_zone(request)
+    tz, who = viewer_zone(request), services.devices()
     win = window(services, period)
     rows = services.ledger.list(start=win.start, end=win.end, limit=100_000)
     rows.sort(key=lambda r: r.completed_at or r.recorded_at, reverse=True)
@@ -112,10 +116,13 @@ def ui_net_downloads(
                 "name": r.name,
                 "bytes": r.total_bytes,
                 "day": day_label(local(r.completed_at or r.recorded_at, tz).date()),
-                "to": cfg.label_of(r.quota or cfg.quota_of_device(r.device or cfg.server_device)),
+                "id": r.id, "device": r.device or "",
+                "target": target_key(cfg, r.quota),
+                "default": owner_name(cfg, who, r.device),
             }
             for r in rows[:_RECENT_DOWNLOADS]
         ],
+        "targets": target_options(cfg),
         "count": len(rows),
         "total": sum(r.total_bytes for r in rows),
         "iec": plan_iec(services, units),
@@ -149,17 +156,6 @@ def ui_net_periods(request: Request) -> HTMLResponse:
         "today": _dt.datetime.now(tz).date().isoformat(),
         "day_change": f"{_dt.datetime.now(_dt.UTC).replace(hour=0, minute=0).astimezone(tz):%H:%M}",
     })
-
-
-def _people_options(services: Services) -> list[dict]:
-    """People by their own name, never by the quota they count to: three people who share a pot
-    would otherwise all read "Household" in the list you pick an owner from."""
-    cfg = services.config.quotas
-    return [
-        {"key": key,
-         "name": person.label or key.replace("-", " ").replace("_", " ").title()}
-        for key, person in sorted(cfg.people.items())
-    ]
 
 
 # --- renewals -------------------------------------------------------------------------------
@@ -243,72 +239,3 @@ def quota_periods_edit(
 def quota_periods_delete(request: Request, period_id: int) -> Response:
     services_of(request).quota_periods.delete(period_id)
     return _done()
-
-
-# --- who owns what --------------------------------------------------------------------------
-
-
-@router.post("/quota/assign")
-def quota_assign(
-    request: Request, device: str = Form(...), person: str = Form("")
-) -> Response:
-    """Give a device an owner (or take one away), by editing the config file in place.
-
-    Only the ``quotas.devices`` block is rewritten — see
-    :func:`mediacore.config.replace_mapping_block` for why this is a targeted text edit and not a
-    model dump. An unknown person key is ignored rather than written, because writing it would
-    make the file fail its own validation on the next load and lock the user out of the Config
-    tab that would let them fix it.
-    """
-    services = services_of(request)
-    cfg = services.config.quotas
-    name = device.strip()
-    owner = person.strip()
-    if not name or (owner and owner not in cfg.people):
-        return RedirectResponse("/internet#who", status_code=303)
-
-    devices = dict(cfg.devices)
-    if owner:
-        devices[name] = owner
-    else:
-        devices.pop(name, None)
-
-    path = services.config_path
-    raw = path.read_text() if path.exists() else ""
-    text = replace_mapping_block(raw, "quotas", "devices", devices)
-    # Checked before it touches the file: a config that does not load back stops the service
-    # from starting at all, and locks the user out of the tab that would let them repair it.
-    try:
-        saved = parse_config(OrchestratorConfig, text).quotas.devices
-    except (ValueError, yaml.YAMLError) as exc:
-        saved = None
-        log.warning("quota: refusing to assign %r, the config would not load: %s", name, exc)
-    if saved != devices:
-        raise HTTPException(
-            status_code=400, detail="That device name cannot be saved. The config is unchanged."
-        )
-    save_text(path, text)
-    services.reload_config()
-    return RedirectResponse("/internet#who", status_code=303)
-
-
-@router.post("/quota/attribute/{row_id}")
-def quota_attribute_row(
-    request: Request, row_id: int, device: str = Form(""), quota: str = Form("")
-) -> Response:
-    """Say who downloaded a ledger entry and which quota it counts against.
-
-    Both blank means "derive it" — the server device, and that device's own quota — which is
-    what every historical row still says. An unknown quota is dropped rather than stored, so a
-    stale form cannot park bytes in a bucket that does not exist.
-    """
-    services = services_of(request)
-    cfg = services.config.quotas
-    target = quota.strip()
-    if target and target not in cfg.resolved_quotas():
-        target = ""
-    services.ledger.set_attribution(
-        row_id, device=(device.strip() or None), quota=(target or None)
-    )
-    return back(request, "/downloads")
-

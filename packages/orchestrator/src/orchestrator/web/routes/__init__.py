@@ -14,6 +14,7 @@ from orchestrator.web.routes import (
     jobs,
     library,
     monitoring,
+    people,
     webhooks,
 )
 
@@ -26,6 +27,7 @@ ROUTERS = [
     library.router,
     downloads.router,
     internet.router,
+    people.router,
     monitoring.router,
     config.router,
 ]

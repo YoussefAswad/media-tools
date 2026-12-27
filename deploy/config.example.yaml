@@ -170,13 +170,14 @@ worker:
 # or to make someone count to the household. A device with no owner counts to `default_quota`,
 # which is the right answer for a TV or a guest phone, not a gap to be filled.
 #
-# `devices` keys are the device's FOLDED IDENTITY — its `monitoring.router.device_aliases` name
-# if it has one, else the hostname the router reported — never a MAC. Phones and the TV box
-# randomise their MAC (one box here reached the router under three), so keying on identity means
-# a newly randomised address inherits the assignment instead of showing up unowned.
+# `devices` keys are a device's address (MAC) or its name: the `monitoring.router.device_aliases`
+# name if it has one, else any hostname the router has reported for it. The address wins. The name
+# is for devices that randomise their address (one TV box here reached the router under three), so
+# a new one inherits the owner. Do not use a name many devices share, like "iPhone".
 #
-# The Quota tab's dropdowns write the `devices:` block back into this file. Only that block is
-# rewritten; comments in it are not preserved, and nothing else in the file is touched.
+# The Internet page edits `people:`, `quotas:` and `devices:` in this file. It changes only the
+# entries concerned and leaves comments alone. It writes a device's address beside its name, so the
+# owner survives a rename. The owner `shared` is a device everyone uses.
 quotas:
   enabled: true
   server_device: ""            # the device this orchestrator downloads on; a ledger row with no

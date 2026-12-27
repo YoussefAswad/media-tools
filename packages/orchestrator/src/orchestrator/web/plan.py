@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from orchestrator.config import QuotasConfig
+from orchestrator.devices import Directory
 from orchestrator.ledger import QuotaPeriod
 from orchestrator.quota import WARN_PCT, Attribution
 from orchestrator.services import Services
@@ -191,24 +193,60 @@ def daily(services: Services, win: Window, limit: int) -> dict:
     return {"bars": bars, "weekly": step == 7, "over_from": over_from, "busiest": busiest}
 
 
-def people_rows(result: Attribution, cfg) -> list[dict]:
+def people_options(cfg: QuotasConfig) -> list[dict]:
+    """People by their own name, never by the quota they count to: three people who share a pot
+    would otherwise all read "Household" in the list you pick from."""
+    return sorted(
+        ({"key": key, "name": cfg.person_name(key)} for key in cfg.people),
+        key=lambda p: p["name"].casefold(),
+    )
+
+
+def target_options(cfg: QuotasConfig) -> list[dict]:
+    """What a download can count toward: every person, then the pots that are nobody's own."""
+    pots = [
+        {"key": key, "name": cfg.label_of(key)}
+        for key in sorted(cfg.resolved_quotas()) if cfg.destination(key) == (key, "")
+    ]
+    return people_options(cfg) + pots
+
+
+def target_key(cfg: QuotasConfig, stored: str | None) -> str:
+    """A stored target as the option that stands for it, or "" for "wherever its device does"."""
+    destination = cfg.destination(stored or "")
+    return (destination[1] or destination[0]) if destination else ""
+
+
+def owner_name(cfg: QuotasConfig, who: Directory, device: str | None) -> str:
+    """Whose usage a download is when nothing was said about it."""
+    owner = who.owner(who.resolve(device or cfg.server_device))
+    return cfg.person_name(owner) if owner in cfg.people else cfg.label_of(cfg.default_quota)
+
+
+def people_rows(result: Attribution, cfg: QuotasConfig, who: Directory) -> list[dict]:
     """One row per person, plus one for devices nobody owns and one for downloads that count to a
     shared pot. The rows always add up to the household total: each byte is in exactly one.
 
     A person with a quota to themselves carries its allocation. In a shared quota the allocation
     belongs to the group, so it becomes a heading above its people.
     """
-    def moved_in(quota: str) -> list[dict]:
+    def named(person: str, quota: str) -> str:
+        return cfg.person_name(person) if person else cfg.label_of(quota)
+
+    def moved_in(quota: str, person: str = "") -> list[dict]:
         return [
-            {"name": r.name, "bytes": r.moved, "into": True, "other": cfg.label_of(r.from_quota)}
-            for r in result.reassignments if r.moved and r.to_quota == quota
+            {"name": r.name, "bytes": r.moved, "into": True,
+             "other": named(r.from_person, r.from_quota)}
+            for r in result.reassignments
+            if r.moved and (r.to_quota, r.to_person) == (quota, person)
         ]
 
     def row(key: str, label: str, used: int, devices, *, allocation: int = 0, moved=(),
             heading: bool = False) -> dict:
         hosts = {d.host for d in devices}
         given = [
-            {"name": r.name, "bytes": r.moved, "into": False, "other": cfg.label_of(r.to_quota)}
+            {"name": r.name, "bytes": r.moved, "into": False,
+             "other": named(r.to_person, r.to_quota)}
             for r in result.reassignments if r.moved and r.device in hosts
         ]
         pct = used / allocation * 100 if allocation else None
@@ -219,7 +257,7 @@ def people_rows(result: Attribution, cfg) -> list[dict]:
             "tone": tone_of(pct), "heading": heading,
             "width": max(0.0, min(used / scale * 100, 100)) if scale else 0,
             "tick": allocation / scale * 100 if pct and pct > 100 else None,
-            "devices": [{"host": d.host, "total": d.total, "owner": cfg.devices.get(d.host, "")}
+            "devices": [{"host": d.host, "total": d.total, "owner": who.owner(d.host)}
                         for d in devices],
             "moves": [*moved, *given],
         }
@@ -228,10 +266,10 @@ def people_rows(result: Attribution, cfg) -> list[dict]:
     for q in result.quotas:
         owners = [p for p in q.people if p.key]
         if not q.shared and len(owners) <= 1 and len(owners) == len(q.people):
-            if q.used or q.allocation:
+            if q.used or q.allocation or owners:
                 rows.append(row(
                     f"quota:{q.key}", q.label, q.used, q.devices, allocation=q.allocation,
-                    moved=moved_in(q.key)))
+                    moved=moved_in(q.key, owners[0].key if owners else "")))
             continue
         if q.allocation:
             rows.append(row(f"quota:{q.key}", q.label, q.used, (), allocation=q.allocation,
@@ -239,8 +277,9 @@ def people_rows(result: Attribution, cfg) -> list[dict]:
         for person in q.people:
             rows.append(row(
                 f"person:{person.key}" if person.key else f"nobody:{q.key}",
-                person.label if person.key else "Not assigned", person.used, person.devices))
-        if q.moved_in:
-            rows.append(row(f"moved:{q.key}", f"Downloads for {q.label}", q.moved_in, (),
+                person.label if person.key else "Not assigned", person.used, person.devices,
+                moved=moved_in(q.key, person.key) if person.key else ()))
+        if q.pooled:
+            rows.append(row(f"moved:{q.key}", f"Downloads for {q.label}", q.pooled, (),
                             moved=moved_in(q.key)))
     return rows

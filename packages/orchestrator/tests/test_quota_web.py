@@ -124,7 +124,7 @@ def test_the_rows_add_up_whatever_moves_between_them(client) -> None:
     services.ledger.set_attribution(row, device=None, quota="household")
 
     result = services.attribution(None, None)
-    rows = people_rows(result, services.config.quotas)
+    rows = people_rows(result, services.config.quotas, services.devices())
     assert sum(r["used"] for r in rows if not r["heading"]) == result.household == 160 * GB
     heading = next(r for r in rows if r["heading"])
     assert heading["used"] == 63 * GB and heading["allocation"] == 90 * GB
@@ -136,7 +136,8 @@ def test_someone_with_no_share_gets_a_neutral_bar(client) -> None:
 
     _record_wan(client, **{"Smart-TV": 10 * GB})
     services = _services(client)
-    row = next(r for r in people_rows(services.attribution(None, None), services.config.quotas)
+    row = next(r for r in people_rows(
+        services.attribution(None, None), services.config.quotas, services.devices())
                if r["label"] == "Not assigned")
     assert row["pct"] is None and row["tone"] == "" and row["width"] == 100
     assert 'class="neutral"' in client.get("/ui/net-people").text
@@ -541,10 +542,11 @@ def test_an_edit_that_would_not_load_back_leaves_the_config_alone(
     client, cfg_path, monkeypatch
 ) -> None:
     """The last line of defence: whatever produced the bad text, it never reaches the file."""
-    from orchestrator.web.routes import internet
+    from orchestrator.web.routes import people
 
     before = cfg_path.read_text()
-    monkeypatch.setattr(internet, "replace_mapping_block", lambda *a: 'quotas: {"broken')
+    for edit in ("replace_mapping_block", "update_mapping_entries"):
+        monkeypatch.setattr(people, edit, lambda *a: 'quotas: {"broken')
     r = client.post("/quota/assign", data={"device": "TV", "person": "laura"},
                     follow_redirects=False)
     assert r.status_code == 400

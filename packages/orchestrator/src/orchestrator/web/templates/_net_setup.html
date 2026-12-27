@@ -1,0 +1,33 @@
+{% macro fields(name, limit, unit) %}
+<label class="wide">Name<input name="name" value="{{ name }}" maxlength="60" required></label>
+<label class="wide">Limit for each plan period
+  <span class="pair"><input name="limit" inputmode="decimal" value="{{ limit }}" placeholder="No limit">
+    <select name="limit_unit" aria-label="Unit">{% for u in units %}<option{{ ' selected' if u == unit }}>{{ u }}</option>{% endfor %}</select></span>
+</label>
+{% endmacro %}
+<p class="muted">A limit only warns, it never cuts anyone off.</p>
+{% if rows %}
+<ul class="rows">
+  {% for p in rows %}
+  <li>
+    <details data-key="person-setup:{{ p.key }}">
+      <summary><div class="line"><span class="name">{{ p.name }}</span><span class="nowrap">{{ p.size }}</span></div>
+        {% if p.too_close %}<p class="muted">Close to the whole plan, so the plan could run out before this warns.</p>{% endif %}</summary>
+      <form method="post" action="/people/{{ p.key|urlencode }}/edit" class="stack">
+        {{ fields(p.name, p.limit, p.unit) }}
+        <button class="btn wide">Save</button>
+      </form>
+      <form method="post" action="/people/{{ p.key|urlencode }}/delete" onsubmit="return confirm('Remove this person? Their devices become Not assigned.')">
+        <button class="btn plain danger">Remove person</button></form>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+<details class="fold" data-key="person-add">
+  <summary>Add a person</summary>
+  <form method="post" action="/people/add" class="stack">
+    {{ fields("", "", unit) }}
+    <button class="btn wide">Add person</button>
+  </form>
+</details>

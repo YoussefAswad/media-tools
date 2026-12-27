@@ -94,7 +94,7 @@ def _plan_items(request: Request, services: Services, units: str | None) -> list
     elif v["stale"]:
         items.append({"title": "Has the internet plan renewed?",
                       "text": f"This period is {v['age_days']} days old.", "links": links})
-    for row in people_rows(result, services.config.quotas):
+    for row in people_rows(result, services.config.quotas, services.devices()):
         if row["tone"] == "over":
             items.append({
                 "title": f"{row['label']} is over their share",
@@ -131,7 +131,10 @@ def ui_ov_internet(request: Request, units: str | None = None) -> HTMLResponse:
     result = usage(services, win)
     return partial(request, "_ov_internet.html", {
         "v": plan_view(services, win, result, viewer_zone(request)),
-        "rows": [r for r in people_rows(result, services.config.quotas) if not r["heading"]],
+        "rows": [
+            r for r in people_rows(result, services.config.quotas, services.devices())
+            if not r["heading"] and (r["used"] or r["allocation"])
+        ],
         "iec": plan_iec(services, units),
     })
 
