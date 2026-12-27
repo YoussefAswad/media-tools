@@ -159,6 +159,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   per-person figure for both the Overview and Internet. New UI is checked at 390 px and in both
   themes: use the colour tokens, `--on-accent` for text on a coloured fill, and `--mark` /
   `--mark-over` for bars.
+- **The site is installable** (`static/manifest.json`), which is how a phone gets it without the
+  address bar. Swapping page content in place instead of loading pages was considered and turned
+  down: it would mean owning history, scroll, forms and script teardown for a cosmetic gain.
 - **Times are stored in UTC and shown in the viewer's zone** (`web/localtime.py`), which the
   browser sends as a `tz` cookie, on every page. Not the container's `TZ`: it is `EET`, which follows Greek
   daylight saving and is an hour off Cairo for about four weeks each spring. A form carries the

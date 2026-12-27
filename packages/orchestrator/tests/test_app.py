@@ -806,3 +806,14 @@ def test_a_bulk_rename_queues_one_job_per_file(client) -> None:
     assert sorted(j.payload["payload"]["renamedEpisodeFiles"][0]["path"] for j in jobs) == paths
     assert sorted(j.label for j in jobs) == [f"MyShow - S02E0{n}" for n in (1, 2, 3)]
     assert all(j.payload["payload"]["series"]["id"] == 42 for j in jobs)
+
+
+def test_the_site_can_be_installed_on_a_phone(client):
+    """A missing icon or a broken manifest makes the browser quietly stop offering it."""
+    assert 'rel="manifest" href="/static/manifest.json"' in client.get("/").text
+    manifest = client.get("/static/manifest.json").json()
+    assert manifest["display"] == "standalone"
+    assert client.get(manifest["start_url"]).status_code == 200
+    for icon in manifest["icons"]:
+        r = client.get(icon["src"])
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
