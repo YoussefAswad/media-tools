@@ -24,7 +24,7 @@ def queue_state(services) -> tuple[Job | None, set[str]]:
 
     scan: Job | None = None
     paths: set[str] = set()
-    for job in services.queue.list(statuses=(QUEUED, PROCESSING), limit=500):
+    for job in services.queue.list(statuses=(QUEUED, PROCESSING), limit=1_000_000):
         if job.kind == LIBRARY_SCAN:
             # prefer the one actually running over one still waiting behind it
             if scan is None or job.status == PROCESSING:

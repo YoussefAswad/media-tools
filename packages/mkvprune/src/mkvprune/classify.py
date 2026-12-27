@@ -257,6 +257,8 @@ def classify_audio_plan(
                 for t in kept
                 if t.mkv_id != track.mkv_id
                 and _satisfies_compat(t)
+                # talk over the film is no substitute for its soundtrack
+                and (track.commentary or not t.commentary)
                 and lang_key(t) == lang_key(track)
             ),
             None,

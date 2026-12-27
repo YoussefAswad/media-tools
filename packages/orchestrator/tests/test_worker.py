@@ -208,7 +208,7 @@ def test_low_space_defers_without_consuming_attempts(tmp_path, monkeypatch):
     for _ in range(3):  # repeated low-space runs must never dead-letter
         w._process_one(job.id, job.payload, job.label)
         j = services.queue.get(jid)
-        assert j.status == QUEUED and j.attempts == 1  # deferred, attempt not consumed
+        assert j.status == QUEUED and j.attempts == 0  # deferred, attempt given back
 
     assert services.queue.claim_next() is None  # still deferred (not_before in the future)
     assert any("low disk space" in (m.title.lower()) for m in services.notifier.sent)
@@ -233,3 +233,87 @@ def test_a_midday_renewal_does_not_alert_on_the_morning_before_it(tmp_path):
     _wan(services, "server", 900)
     Worker(services)._check_quota()
     assert len(services.notifier.sent) == 1
+
+
+class _Source:
+    name = "fake"
+    enabled = True
+    interval_s = 0
+
+    def __init__(self):
+        self.calls = 0
+        self.broken = False
+
+    def collect(self):
+        self.calls += 1
+        if self.broken:
+            raise RuntimeError("no")
+        return [], [], ["fine"]
+
+
+def _until(cond, timeout=5.0):
+    end = time.monotonic() + timeout
+    while not cond() and time.monotonic() < end:
+        time.sleep(0.01)
+    return cond()
+
+
+def test_monitoring_carries_on_while_a_job_runs(tmp_path):
+    """A prune can take hours. Readings and alerts used to stop for all of it, with the last
+    numbers still on screen as if they were current."""
+    import threading
+
+    services = build_test_services(tmp_path)
+    source = _Source()
+    services.sources = [source]
+    started, release = threading.Event(), threading.Event()
+
+    class Slow:
+        def dispatch(self, *a, **kw):
+            started.set()
+            release.wait(10)
+
+    w = Worker(services, Slow(), poll_interval=0.01)
+    jid = services.queue.enqueue("arr_event", {})
+    w.start()
+    try:
+        assert started.wait(5)
+        seen = source.calls
+        assert _until(lambda: source.calls > seen + 2)
+        assert services.queue.get(jid).status == "processing"
+    finally:
+        release.set()
+        w.stop()
+        w.join(5)
+    assert not w.is_alive()
+    stopped = source.calls
+    time.sleep(0.1)
+    assert source.calls <= stopped + 1  # and it ends with the worker
+
+
+def test_a_source_that_breaks_is_shown_as_unreachable(tmp_path):
+    services = build_test_services(tmp_path)
+    source = _Source()
+    services.sources = [source]
+    w = Worker(services)
+    w._maybe_collect()
+    assert services.snapshot("fake").ok is True
+    source.broken = True
+    w._maybe_collect()
+    assert services.snapshot("fake").ok is False and services.snapshot("fake").data is None
+
+
+def test_saved_pipeline_steps_apply_to_the_next_job(tmp_path):
+    services = build_test_services(tmp_path)
+    services.config.pipeline.steps = ["ledger", "prune"]
+    d = Dispatcher(services)
+    names = lambda: [s.name for s in d.pipeline.steps]  # noqa: E731
+    assert names() == ["ledger", "prune"]
+    services.config = services.config.model_copy(deep=True)  # what a save does
+    services.config.pipeline.steps = ["ledger"]
+    assert names() == ["ledger"]
+    # an explicit list is still an explicit list
+    from orchestrator.steps import build_pipeline
+
+    fixed = Dispatcher(services, steps=build_pipeline(["prune"]))
+    assert [s.name for s in fixed.pipeline.steps] == ["prune"]

@@ -24,7 +24,7 @@ ARR_LANGUAGE_ISO: dict[str, set[str]] = {
     "Bosnian": {"bos"},
     "Bulgarian": {"bul"},
     "Catalan": {"cat"},
-    "Chinese": {"chi", "zho"},
+    "Chinese": {"chi", "zho", "cmn", "yue"},  # some muxers name Mandarin or Cantonese
     "Croatian": {"hrv"},
     "Czech": {"cze", "ces"},
     "Danish": {"dan"},
@@ -66,7 +66,7 @@ ARR_LANGUAGE_ISO: dict[str, set[str]] = {
     "Spanish": {"spa"},
     "Spanish (Latino)": {"spa"},
     "Swedish": {"swe"},
-    "Tagalog": {"tgl"},
+    "Tagalog": {"tgl", "fil"},  # Filipino has a code of its own
     "Tamil": {"tam"},
     "Telugu": {"tel"},
     "Thai": {"tha"},

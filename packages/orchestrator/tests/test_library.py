@@ -433,3 +433,38 @@ def test_scanning_a_missing_folder_is_an_error_not_an_empty_success(tmp_path) ->
     services = _services(tmp_path, root)
     with pytest.raises(ValueError, match="does not exist"):
         lib.scan(services, root=str(root / "typo"), probe_fn=_probe_fn(set()))
+
+
+def test_a_retried_job_shows_its_file_as_queued_again(tmp_path) -> None:
+    services = _services(tmp_path, tmp_path)
+    for name, needs in (("a", 1), ("b", 1), ("clean", 0)):
+        services.library.upsert(_row(f"/lib/{name}.mkv", needs_work=needs))
+    ids = {
+        name: services.queue.enqueue(
+            "rerun", {"app": "radarr", "payload": {
+                "eventType": "Download", "movieFile": {"path": f"/lib/{name}.mkv"}}})
+        for name in ("a", "clean")
+    }
+    queued = lambda: {r.name for r in services.library.list(status=lib.QUEUED)[0]}  # noqa: E731
+    services.queue.cancel(ids["a"])
+    lib.sync_queued_flags(services)
+    assert queued() == set()
+    services.queue.retry(ids["a"])
+    lib.sync_queued_flags(services)
+    assert len(queued()) == 1
+    assert services.library.get("/lib/a.mkv").enqueued_at
+    # a file that needs nothing is not work, whatever is in the queue for it
+    assert services.library.get("/lib/clean.mkv").enqueued_at is None
+    assert services.library.get("/lib/b.mkv").enqueued_at is None
+
+
+def test_a_long_queue_does_not_lose_flags(tmp_path) -> None:
+    services = _services(tmp_path, tmp_path)
+    paths = [f"/lib/{i}.mkv" for i in range(620)]
+    for p in paths:
+        services.library.upsert(_row(p, needs_work=1))
+        services.queue.enqueue("rerun", {"app": "radarr", "payload": {
+            "eventType": "Download", "movieFile": {"path": p}}})
+    services.library.mark_enqueued(paths)
+    lib.sync_queued_flags(services)
+    assert services.library.counts()["queued"] == 620

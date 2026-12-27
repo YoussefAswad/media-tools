@@ -76,7 +76,8 @@ and following a file the step moved — a step never does those itself. Three ru
 
 **The pipeline IS `pipeline.steps` in the config** — an ordered list of names. A step runs
 because it is in that list, which is why there are no `enable_*` booleans any more; a name not in
-`STEP_TYPES` is a startup validation error rather than a silently dropped step. A step therefore
+`STEP_TYPES` is a startup validation error rather than a silently dropped step. The list
+is read at the start of each job, so a saved change applies to the next one. A step therefore
 asks `ctx.steps` (the names in this pipeline), not a config flag, when it needs to know whether
 another step is configured at all — that is how the Jellyfin refresh tells "prune hasn't run yet"
 from "prune isn't in the pipeline".
@@ -281,7 +282,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
 10. **A job stuck at `queued` may be intentionally deferred, not broken.** Two paths set a future
     `not_before` on a `queued` row (so `claim_next` skips it until then): retry backoff after a
     failure (`retry_backoff_s`), and the low-disk-space guard, which `defer()`s the prune
-    **without** consuming an attempt so it never dead-letters for space alone — it waits (default
+    **without** consuming an attempt (claiming counted one, so `defer` gives it back) so it never dead-letters for space alone — it waits (default
     30 min) for disk to free up. So a `queued` job that isn't being picked up is expected while its
     `not_before` is in the future; check that column before assuming the worker is wedged. The
     worker also runs periodic maintenance (retention prune of jobs+actions >`retention_days`,
@@ -291,8 +292,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     Monitoring tab (`monitoring.*` config) reads external best-effort clients in `mediacore`
     (`docker_status`, `dashdot`, `scrutiny`). Each is wrapped by a **source** in
     `orchestrator/monitor/` that declares its own `name`, `enabled` and `interval_s` and knows how
-    to `collect()`; the worker loops over `build_sources()` with one generic gate and stores the
-    result in `services.snapshots[name]`. **The web routes read the snapshot, never the socket/API
+    to `collect()`; the worker loops over `build_sources()` with one generic gate, on a second
+    thread (`Worker._monitor`) so readings and alerts carry on through an hours-long prune, and
+    stores the result in `services.snapshots[name]`. **The web routes read the snapshot, never the socket/API
     per request** — `/ui/mon-summary` regressed on exactly this once, calling `containers()` live
     on a partial that polls every 5s. Read it via `services.snapshot(name)`, whose `ok` is
     `None` = never collected / `True` = fine / `False` = unreachable; the shared
@@ -365,7 +367,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     (it did). Both Library routes call `_sync_queued_flags`, which walks the live queue once
     (`parse_event(...).primary_path()` → `to_local`) and clears every flag with no matching
     active job. Anything that adds a new way for a job to leave the queue needs nothing extra —
-    that is the point of deriving it.
+    that is the point of deriving it. It works both ways: a retried job puts its flag back.
 
 16. **A changed decision/estimate formula needs `library.index.SCAN_VERSION` bumped.** That is
     the whole reason `library/estimate.py` is its own module — the size model is the thing most
@@ -388,7 +390,8 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       bites: falling through to "filter on eng/ara alone" strips the Japanese track off every
       anime the moment an arr is briefly unreachable. The test asserts the filter *never ran*, not
       merely that nothing was dropped — the never-empty rail would otherwise mask the bug (it did).
-    - **Untagged (`und`/`mis`/`zxx`) tracks are kept.** 0.5% of this library has one; the single
+    - **Untagged (`und`/`mis`/`zxx`) tracks are kept** (`probe.names_no_language`; audio only, the
+      subtitle rule still treats `mis`/`zxx` as foreign). 0.5% of this library has one; the single
       audio track of *The Iron Giant* is `und`, and dropping it leaves a silent film.
     - **A selection that would drop every audio track is abandoned wholesale**, so `audio_arg` can
       never be `"none"`. A file matching nothing means the policy is wrong about that file, and
@@ -652,6 +655,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       because `mark_clean` leaves `scan_version` alone, the next *ordinary* scan cache-hits on
       (path, mtime, size) and keeps the lie. Undoing it needs a `full` scan (or another
       `SCAN_VERSION` bump). Worth remembering whenever a step is made to skip work it used to do.
+    - **A track flagged as commentary never counts as the downmix**, unless the source is one too.
     - **Suppression is decided on codec, not on the `[5.1 AC-3 compat]` name.** An authored AC-3
       5.1 serves exactly the same purpose as one mkvprune would add, and `classify.py` is
       explicit that classification never reads a track title. The name *is* trusted in one
@@ -810,11 +814,16 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     at 3 for months with all 18 stored readings passing on every attribute, zero media errors and
     smartctl's own verdict PASSED: a daily alert about a healthy drive. `ScrutinyClient` lets a
     fully clean newest reading overrule the flag, and nothing less than that.
+    Drive alerts are keyed by the drive's WWN, never by `nvme0`: names can swap at a reboot.
 
 31. **A device's plausibility allowance must not grow while it is off the network.** It scaled with
     the device's own absence, so after five days away the TV box could "return" with a counter 39 GB
     higher and be believed. It now scales with how long *we* were not polling, plus a 10-minute
     grace for flapping.
+
+32. **Every changing route refuses a form from another website** (`deps._require_own_page`, inside
+    `require_ui_auth`): the browser attaches the saved password to a form from any page. A new UI
+    router gets it by depending on `require_ui_auth`. The webhooks have their own token instead.
 
 
 ## Origin note

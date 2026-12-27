@@ -364,3 +364,40 @@ def test_a_disabled_source_is_never_collected(tmp_path) -> None:
     services.sources = [src]
     Worker(services)._maybe_collect()
     assert src.calls == 0
+
+
+def test_a_drive_alert_follows_the_drive_not_its_name(tmp_path) -> None:
+    """nvme0 and nvme1 can swap at a reboot. The alert has to stay with the failing drive."""
+    from mediacore.db import open_db
+    from orchestrator.alerts import AlertEngine
+
+    rule, temp = AlertRule(sustain_s=0, clear_s=0), AlertRule(enabled=False)
+    engine = AlertEngine(open_db(tmp_path))
+
+    class Ch:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, e):
+            self.sent.append((e.label, e.kind))
+
+    ch = Ch()
+
+    def poll(*drives):
+        ch.sent.clear()
+        engine.evaluate(collect_smart(FakeScrutiny(list(drives)), rule, temp)[1], [ch])
+        return ch.sent
+
+    def drive(name, wwn, ok):
+        return DriveStatus(name=name, model=wwn, passed=ok, temp=None, power_on_hours=None, wwn=wwn)
+
+    # what an older version stored, under the name
+    poll(DriveStatus(name="nvme0", model="A", passed=False, temp=None, power_on_hours=None))
+    # the same alert carries over: not announced again, and not left behind
+    assert poll(drive("nvme0", "A", False), drive("nvme1", "B", True)) == []
+    assert [a.key for a in engine.active()] == ["smart:A"]
+    # names swap: still the same drive failing, so nothing new to say
+    assert poll(drive("nvme1", "A", False), drive("nvme0", "B", True)) == []
+    assert [a.key for a in engine.active()] == ["smart:A"]
+    assert poll(drive("nvme1", "A", True), drive("nvme0", "B", True)) == [("nvme1 SMART", "recovery")]
+    assert engine.active() == []

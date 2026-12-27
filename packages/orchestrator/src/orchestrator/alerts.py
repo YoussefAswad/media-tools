@@ -88,6 +88,9 @@ class Evaluation:
     severity: str  # ok | warn | crit
     detail: str
     rule: AlertRule
+    #: the key an older version stored this under. Its state is taken over the first time, so an
+    #: alert that was already up is neither announced again nor left up for good.
+    was: str | None = None
 
 
 @dataclass
@@ -193,6 +196,13 @@ class AlertEngine:
         row = self.db.execute(
             "SELECT * FROM alert_state WHERE key=?", (ev.key,)
         ).fetchone()
+        if row is None and ev.was and ev.was != ev.key:
+            with self._lock:
+                self.db.execute("UPDATE alert_state SET key=? WHERE key=?", (ev.key, ev.was))
+                self.db.commit()
+            row = self.db.execute(
+                "SELECT * FROM alert_state WHERE key=?", (ev.key,)
+            ).fetchone()
         active = row["active"] if row else OK
         candidate = row["candidate"] if row else OK
         cand_since = _parse(row["candidate_since"]) if row else None

@@ -16,7 +16,7 @@ from mkvprune.mux import is_compat_track
 
 from mediacore.models import PolicyConfig
 from mediacore.policy.rules import foreign_subs
-from mediacore.probe import ProbeResult, Track, classify_audio_plan, is_undetermined, lang_in
+from mediacore.probe import ProbeResult, Track, classify_audio_plan, lang_in, names_no_language
 
 #: mp4-family containers mkvprune can remux to MKV (its accepted inputs minus .mkv).
 REMUX_EXTS = {".mp4", ".m4v", ".mov"}
@@ -130,7 +130,7 @@ def select_audio(
         return [t.mkv_id for t in probe.audio], [], False
 
     def wanted(track: Track) -> bool:
-        if policy.audio_keep_untagged and is_undetermined(track.language):
+        if policy.audio_keep_untagged and names_no_language(track.language):
             return True
         return lang_in(track, keep_langs)
 

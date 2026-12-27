@@ -825,3 +825,38 @@ def test_pages_start_as_skeletons_and_hold_their_height(client, path):
     assert "data-skel" in html and "Loading…" not in html
     # it has to be in force before the first paint, so before the body
     assert html.index("/static/heights.js") < html.index("<body>")
+
+
+def test_another_website_cannot_press_a_button_here(client) -> None:
+    """The browser sends the saved password with a form from any page, so where the form came
+    from has to be checked too."""
+    services = client.app.state.services
+    here = {"Sec-Fetch-Site": "same-origin", "Origin": "http://testserver"}
+    for headers in (
+        {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+        {"Sec-Fetch-Site": "same-site", "Origin": "http://other.testserver"},
+        {"Origin": "https://evil.example"},  # plain http, where browsers leave Sec-Fetch out
+        {"Origin": "null"},
+    ):
+        r = client.post("/worker/pause", headers=headers, follow_redirects=False)
+        assert r.status_code == 403, headers
+        assert services.queue.get_meta("worker_paused") != "1"
+    for headers in (here, {"Origin": "http://testserver"}, {}):  # the page itself, and a script
+        assert client.post("/worker/pause", headers=headers, follow_redirects=False).status_code == 303
+    # following a link from elsewhere is not pressing a button
+    assert client.get("/", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+    r = client.post("/arr/radarr", json={"eventType": "Test"},
+                    headers={"X-Webhook-Token": "topsecret"})
+    assert r.status_code == 200
+
+
+def test_every_changing_route_checks_where_the_form_came_from(client) -> None:
+    from orchestrator.web.routes import ROUTERS, webhooks
+
+    paths = [r.path for router in ROUTERS if router is not webhooks.router
+             for r in router.routes if "POST" in r.methods]
+    assert len(paths) > 15
+    for path in paths:
+        url = path.replace("{", "").replace("}", "")
+        r = client.post(url, headers={"Sec-Fetch-Site": "cross-site"}, follow_redirects=False)
+        assert r.status_code == 403, path

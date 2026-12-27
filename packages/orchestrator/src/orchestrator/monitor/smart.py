@@ -21,12 +21,13 @@ def collect_smart(
     samples: list[Sample] = []
     evals: list[Evaluation] = []
     for d in drives:
+        drive = d.wwn or d.name  # by the drive, not by the name it happened to boot under
         if d.temp is not None:
-            samples.append(Sample(f"smart.temp:{d.name}", float(d.temp)))
+            samples.append(Sample(f"smart.temp:{drive}", float(d.temp)))
         if health_rule.enabled:
             evals.append(
                 Evaluation(
-                    key=f"smart:{d.name}",
+                    key=f"smart:{drive}", was=f"smart:{d.name}",
                     label=f"{d.name} SMART",
                     severity=OK if d.passed else CRIT,
                     detail=f"{d.name} ({d.model}): SMART {'PASSED' if d.passed else 'FAILED'}",
@@ -36,7 +37,7 @@ def collect_smart(
         if d.temp is not None and temp_rule.enabled:
             evals.append(
                 Evaluation(
-                    key=f"smart_temp:{d.name}",
+                    key=f"smart_temp:{drive}", was=f"smart_temp:{d.name}",
                     label=f"{d.name} temp",
                     severity=scalar_severity(d.temp, temp_rule),
                     detail=f"{d.name} drive temperature {d.temp}°C",
