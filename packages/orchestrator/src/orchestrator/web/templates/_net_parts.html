@@ -1,0 +1,21 @@
+{# Pieces the Overview and the Internet tab share. Import "with context": `size` reads `iec`. #}
+
+{% macro headline(v) %}
+{% if v.limit %}
+  <p class="big {{ v.tone }}">{{ (v.left if v.left >= 0 else -v.left)|size }} <small>{{ 'left' if v.left >= 0 else 'over the plan' }}</small></p>
+  <div class="meter" role="img" aria-label="{{ v.pct|round|int }}% of the plan used"><i class="{{ v.tone }}" style="width: {{ [v.pct, 100]|min }}%"></i></div>
+  <p class="muted">{{ v.used|size }} of {{ v.limit|size }} used{% if v.since %} since {{ v.since }}{% endif %}, {{ v.pct|round|int }}%</p>
+{% else %}
+  <p class="big">{{ v.used|size }} <small>used</small></p>
+  <p class="muted">{% if v.since %}Since {{ v.since }}. {% endif %}{% if v.current %}Add your plan size to see what is left.{% endif %}</p>
+{% endif %}
+{% if v.days_left is not none %}
+  <p class="muted">At {{ v.per_day|size }} a day, that lasts {% if v.days_left < 1 %}less than a day{% else %}about {{ v.days_left|round|int }} day{{ '' if v.days_left|round|int == 1 else 's' }}{% endif %}.</p>
+{% endif %}
+{% if not v.measured %}<p class="muted">From tracked downloads only: the router has not been recorded yet, so real use is higher.</p>{% endif %}
+{% if v.missing_from %}<p class="muted">Recording began on {{ v.missing_from }}, so anything used before that is missing.</p>{% endif %}
+{% endmacro %}
+
+{% macro amount(r) %}<span class="amount">{{ r.used|size }}{% if r.allocation %} <span class="muted">of {{ r.allocation|size }}</span>{% endif %}</span>{% endmacro %}
+
+{% macro bar(r) %}<div class="meter{{ ' ticked' if r.tick else '' }}"><i class="{{ r.tone or 'neutral' }}" style="width: {{ r.width }}%"></i>{% if r.tick %}<b style="left: {{ r.tick }}%" title="Their share ends here"></b>{% endif %}</div>{% endmacro %}

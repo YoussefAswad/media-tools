@@ -1,0 +1,11 @@
+<div>
+  <h1>Overview</h1>
+  <p>{% if paused %}Paused{% if running %}, finishing the current file{% endif %}{% elif running %}Working{% else %}Idle{% endif %}{% if waiting %}, {{ waiting }} waiting{% endif %}</p>
+</div>
+{% if paused %}
+<form method="post" action="/worker/resume"><button class="btn">Resume</button></form>
+{% else %}
+<form method="post" action="/worker/pause"
+      onsubmit="return confirm('Pause processing? The current file finishes, and nothing new starts until you resume.')">
+  <button class="btn plain">Pause</button></form>
+{% endif %}

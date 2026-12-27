@@ -1,0 +1,11 @@
+{% if rows %}
+<p class="muted">{{ count }} in this period, {{ total|size }}</p>
+<ul class="rows">
+  {% for r in rows %}
+  <li><div class="line"><span class="name long">{{ r.name }}</span><span class="nowrap">{{ r.bytes|size }}</span></div>
+    <p class="muted">{{ r.day }}, counts toward {{ r.to }}</p></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No downloads in this period.</p>
+{% endif %}

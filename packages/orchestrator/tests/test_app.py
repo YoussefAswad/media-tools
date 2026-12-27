@@ -83,7 +83,7 @@ def test_webhook_bad_secret(client) -> None:
 def test_monitoring_page(client) -> None:
     r = client.get("/monitoring")
     assert r.status_code == 200
-    assert "Monitoring" in r.text
+    assert "Active alerts" in r.text
 
 
 def test_mon_partials_render(client) -> None:
@@ -159,10 +159,9 @@ def test_job_actions_redirect_to_jobs(client) -> None:
 def test_overview_dashboard(client) -> None:
     r = client.get("/")
     assert r.status_code == 200
-    # the overview composes widgets from the other tabs via data-src
-    for src in ("/ui/summary", "/ui/mon-system", "/ui/mon-disks", "/ui/mon-alerts",
-                "/ui/mon-containers-summary", "/ui/worker?readonly=1", "/ui/actions?limit=10"):
-        assert src in r.text
+    for src in ("ov-state", "ov-attention", "ov-now", "ov-internet", "ov-recent", "ov-server"):
+        assert f'data-src="/ui/{src}"' in r.text
+        assert client.get(f"/ui/{src}").status_code == 200
 
 
 def test_jobs_page(client) -> None:
@@ -172,22 +171,8 @@ def test_jobs_page(client) -> None:
     assert 'id="search"' in r.text and "/ui/active" in r.text and "/ui/failed" in r.text
 
 
-def test_worker_readonly_hides_controls(client) -> None:
-    # overview worker widget is read-only: status shown, no pause/resume form
-    ro = client.get("/ui/worker", params={"readonly": "1"}).text
-    assert "Running" in ro and "/worker/pause" not in ro
-    # the Jobs-tab worker widget keeps the controls
-    assert "/worker/pause" in client.get("/ui/worker").text
-
-
 def test_actions_limit(client) -> None:
     assert client.get("/ui/actions", params={"limit": "5"}).status_code == 200
-
-
-def test_containers_summary_widget(client) -> None:
-    # docker off in the test config → the compact widget shows the enable hint
-    r = client.get("/ui/mon-containers-summary")
-    assert r.status_code == 200 and "monitoring.docker" in r.text
 
 
 def test_config_page(client) -> None:
@@ -240,15 +225,14 @@ def test_downloads_unit_toggle(client) -> None:
     services = client.app.state.services
     services.ledger.add_manual(name="Big", kind="movie", downloaded_bytes=5 * 1024**3,
                                uploaded_bytes=1024**3, completed_at="2026-08-20")
-    # add a quota period with a limit so the remaining card renders too
-    services.quota_periods.add(start_date="2026-08-01", limit_bytes=100 * 1024**3, note="q")
+    services.quota_periods.add(start_date="2026-08-01", limit_bytes=100 * 10**9, note="q")
 
-    # default = GB suffix
-    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/ledger-remaining"):
+    # default = the unit the plan is written in
+    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/net-total"):
         body = client.get(ep, params={"range": "all"}).text
         assert "GB" in body and "GiB" not in body, ep
     # units=iec = GiB suffix
-    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/ledger-remaining"):
+    for ep in ("/ui/ledger", "/ui/ledger-summary", "/ui/ledger-chart", "/ui/net-total"):
         body = client.get(ep, params={"range": "all", "units": "iec"}).text
         assert "GiB" in body, ep
 
@@ -269,48 +253,35 @@ def test_downloads_custom_date_range(client) -> None:
     assert client.get("/ui/ledger-summary", params={"start": "2026-01-01", "end": "2026-01-31"}).status_code == 200
 
 
-def test_quota_periods_and_remaining(client) -> None:
+def test_a_period_scopes_the_ledger_and_the_plan(client) -> None:
     services = client.app.state.services
-    # add ledger entries around a period start date
     services.ledger.add_manual(name="before", kind="movie", downloaded_bytes=10, uploaded_bytes=0,
                                completed_at="2026-07-01T00:00:00+00:00")
     services.ledger.add_manual(name="after", kind="game", downloaded_bytes=300, uploaded_bytes=100,
                                completed_at="2026-08-10T00:00:00+00:00")
-    # add a quota period (1000 B limit) starting 2026-08-01
     r = client.post("/quota-periods/add", data={"start_date": "2026-08-01", "limit": "1000", "note": "Aug"},
                     follow_redirects=False)
-    assert r.status_code == 303
-    # cutoffs list shows it
-    assert "2026-08-01" in client.get("/ui/quota-periods").text
-    # downloads page marks 'This period' active
-    dl = client.get("/downloads").text
-    assert 'data-range="period" class="chip active"' in dl
-    # ledger default (no range) => only entries on/after the period start (the 'after' one)
+    assert r.status_code == 303 and r.headers["location"] == "/internet"
+    assert "Aug" in client.get("/ui/net-periods").text
+    assert 'data-range="period" class="chip active"' in client.get("/downloads").text
     led = client.get("/ui/ledger").text
     assert "after" in led and "before" not in led
-    # remaining card: limit 1000 - used 400 (300+100) = 600 remaining, not over
-    rem = client.get("/ui/ledger-remaining").text
-    assert "600 B" in rem and "over" not in rem
-    # remaining ignores the range param (still the current quota period)
-    assert "600 B" in client.get("/ui/ledger-remaining", params={"range": "7d"}).text
+    # limit 1000 - used 400 (300+100) = 600 left
+    assert "600 B <small>left" in client.get("/ui/net-total").text
 
 
-def test_remaining_over_limit_and_no_card(client) -> None:
+def test_over_the_plan_and_no_plan(client) -> None:
     services = client.app.state.services
     services.ledger.add_manual(name="big", kind="movie", downloaded_bytes=2000, uploaded_bytes=0,
                                completed_at="2026-08-10T00:00:00+00:00")
-    # no quota period yet -> no card
-    assert client.get("/ui/ledger-remaining").text.strip() == ""
-    # a period with a 1000 B limit -> used 2000 -> over by 1000 (= 1.00 KB decimal)
-    services.quota_periods.add(start_date="2026-08-01", limit_bytes=1000, note="q")
-    rem = client.get("/ui/ledger-remaining").text
-    assert "over" in rem and "1.00 KB" in rem
-    # a period without a limit -> no card
-    services2 = client.app.state.services
-    for c in services2.quota_periods.list():
-        services2.quota_periods.delete(c.id)
-    services2.quota_periods.add(start_date="2026-08-05", limit_bytes=0, note="nolimit")
-    assert client.get("/ui/ledger-remaining").text.strip() == ""
+    assert "Add your plan size" in client.get("/ui/net-total").text
+    period = services.quota_periods.add(start_date="2026-08-01", limit_bytes=1000, note="q")
+    for panel in ("/ui/net-total", "/ui/ov-internet"):
+        assert "1 KB <small>over the plan" in client.get(panel).text
+    assert "over the internet plan" in client.get("/ui/ov-attention").text
+    services.quota_periods.delete(period)
+    services.quota_periods.add(start_date="2026-08-05", limit_bytes=0, note="nolimit")
+    assert "Add your plan size" in client.get("/ui/net-total").text
 
 
 def test_ledger_type_column_has_icons(client) -> None:
@@ -625,11 +596,15 @@ def test_chip_groups_are_labelled_for_assistive_tech(client) -> None:
         assert "aria-label=" in body
 
 
-def test_the_nav_groups_its_pairs_and_names_the_ledger_bandwidth(client) -> None:
-    body = client.get("/").text
-    assert "nav-group" in body
-    assert ">Bandwidth<" in body  # not "Downloads": it is a bandwidth ledger, not a client
-    assert ">Downloads<" not in body
+def test_the_nav_is_five_tabs_and_settings_with_the_current_one_marked(client) -> None:
+    for path, name in (("/", "Overview"), ("/jobs", "Activity"), ("/library", "Library"),
+                       ("/internet", "Internet"), ("/monitoring", "System"),
+                       ("/downloads", "Internet")):
+        body = client.get(path).text
+        assert body.count('aria-current="page"') == 1, path
+        lit = body.split('aria-current="page"')[1].split("</a>")[0]
+        assert f"<span>{name}</span>" in lit, path
+    assert 'href="/config"' in body
 
 
 def test_the_config_page_offers_a_generated_settings_reference(client) -> None:
@@ -830,7 +805,7 @@ def test_the_ledger_share_is_clamped_to_the_wan_records_own_window(client) -> No
     assert "Recording since" in body
 
 
-def test_remaining_card_uses_the_router_not_the_ledger(client) -> None:
+def test_the_plan_uses_the_router_not_the_ledger(client) -> None:
     """It offered 732 GB of an 800 GB plan the router knew was already overspent."""
     from mediacore.router import DeviceStats
 
@@ -838,14 +813,15 @@ def test_remaining_card_uses_the_router_not_the_ledger(client) -> None:
     services.quota_periods.add(start_date="2020-01-01", limit_bytes=1000)
     services.ledger.add_manual(name="dl", kind="movie", downloaded_bytes=80, uploaded_bytes=0,
                                completed_at="2020-06-01T00:00:00+00:00")
-    assert "tracked downloads only" in client.get("/ui/ledger-remaining").text
+    assert "tracked downloads only" in client.get("/ui/net-total").text
 
     for rx in (0, 1500):
         services.wan.apply([DeviceStats("AA", "pc", "wired", rx, 0, 0, 0)],
                            link_max_bytes_s=10**9)
-    rem = client.get("/ui/ledger-remaining").text
-    assert "over by" in rem and "500 B" in rem and "(150%)" in rem
-    assert "tracked downloads only" not in rem
+    for panel in ("/ui/net-total", "/ui/ov-internet"):
+        html = client.get(panel).text
+        assert "500 B <small>over the plan" in html and "150%" in html
+        assert "tracked downloads only" not in html
 
 
 def test_a_bulk_rename_queues_one_job_per_file(client) -> None:

@@ -1,0 +1,47 @@
+{% from "_net_parts.html" import amount, bar with context %}
+{% if not rows %}
+<p class="muted">Nothing recorded in this period yet.</p>
+{% else %}
+<div class="people">
+  {% for r in rows %}
+  {% if r.heading %}
+  <div class="group"><div class="line"><span class="name">{{ r.label }}, shared</span>{{ amount(r) }}</div>{{ bar(r) }}</div>
+  {% else %}
+  <details data-key="{{ r.key }}">
+    <summary><div class="line"><span class="name">{{ r.label }}</span>{{ amount(r) }}</div>{{ bar(r) }}</summary>
+    <ul class="devices">
+      {% for d in r.devices %}
+      <li>
+        <span class="device">{{ d.host }}<br><span class="muted">{{ d.total|size }}</span></span>
+        {% if people %}
+        <form method="post" action="/quota/assign">
+          <input type="hidden" name="device" value="{{ d.host }}">
+          <select name="person" aria-label="Who {{ d.host }} belongs to" onchange="this.form.submit()">
+            <option value="">Nobody</option>
+            {% for p in people %}<option value="{{ p.key }}"{{ ' selected' if p.key == d.owner }}>{{ p.name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn plain">Save</button></noscript>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+      {% for m in r.moves %}
+      <li><span class="device">{{ m.name }}<br><span class="muted">{% if m.into %}downloaded by {{ m.other }}, counts here{% else %}counts toward {{ m.other }} instead{% endif %}</span></span>
+        <span class="nowrap">{{ '+' if m.into else '−' }}{{ m.bytes|size }}</span></li>
+      {% endfor %}
+      {% if not r.devices and not r.moves %}<li class="muted">Nothing used in this period.</li>{% endif %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endfor %}
+</div>
+{% if result.reconciles %}
+<p class="muted note">Adds up to {{ result.household|size }}, the router's total.</p>
+{% else %}
+<p class="bad note">These add up to {{ result.attributed|size }}, but the router measured {{ result.household|size }}. Something is counted wrongly.</p>
+{% endif %}
+{% if not people %}<p class="muted note">Add people under <code>quotas.people</code> in Settings to say whose device is whose.</p>{% endif %}
+{% if result.dropped %}<p class="muted note">{{ result.dropped|size }} of downloads could not be moved: more was marked than the device used in this period.</p>{% endif %}
+{% if result.before_record %}<p class="muted note">{{ result.before_record|size }} of downloads are from before recording began{% if first_day %} on {{ first_day }}{% endif %}, so they move nothing.</p>{% endif %}
+{% if unknown %}<p class="muted note">Some downloads count toward shares that no longer exist ({{ unknown|join(', ') }}). They stay with their device.</p>{% endif %}
+{% endif %}

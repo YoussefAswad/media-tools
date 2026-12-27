@@ -123,7 +123,13 @@ def parse_bytes(text: str | None) -> int:
     m = _BYTES_RE.match(s)
     if not m:
         return 0
-    num = float(m.group(1).replace(",", ""))
+    digits = m.group(1)
+    if "." not in digits and re.fullmatch(r"\d+,(\d{1,2}|\d{4,})", digits):
+        digits = digits.replace(",", ".")  # "1,5 GB" is one and a half, not fifteen
+    try:
+        num = float(digits.replace(",", ""))
+    except ValueError:  # "1.2.3"
+        return 0
     unit = (m.group(2) or "B").upper()
     return int(num * _UNIT_FACTORS.get(unit, 1))
 

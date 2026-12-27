@@ -1,0 +1,9 @@
+{% if rows %}
+<dl class="facts">
+  {% for r in rows %}
+  <div><dt>{{ r.name }}</dt><dd><i class="dot {{ r.tone }}"></i>{{ r.text }}</dd></div>
+  {% endfor %}
+</dl>
+{% else %}
+<p class="muted">Nothing is being watched yet. Add disks under <code>monitoring</code> in Settings.</p>
+{% endif %}

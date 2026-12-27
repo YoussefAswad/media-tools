@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% block nav_dl %}active{% endblock %}
-{% block title %}Downloads — Media Orchestrator{% endblock %}
+{% block nav_net %}active{% endblock %}
+{% block title %}Downloads and history — Media Orchestrator{% endblock %}
 {% block content %}
+<div class="page-head">
+  <div><h1>Downloads and history</h1><p><a href="/internet">Back to Internet</a></p></div>
+</div>
 <div class="toolbar">
   <div class="filters" id="range-filter" role="group" aria-label="Time range">
     <button data-range="period" class="chip {{ 'active' if has_period else '' }}">This period</button>
@@ -24,12 +27,10 @@
     <button data-source="manual" class="chip">Manual</button>
   </div>
   <div class="filters" id="unit-filter" role="group" aria-label="Display units" title="Display units: GB = decimal (1000), GiB = binary (1024)">
-    <button data-units="" class="chip active">GB</button>
-    <button data-units="iec" class="chip">GiB</button>
+    <button data-units="si" class="chip {{ '' if default_iec else 'active' }}">GB</button>
+    <button data-units="iec" class="chip {{ 'active' if default_iec else '' }}">GiB</button>
   </div>
   <button class="ghost" type="button" onclick="var e=document.getElementById('add-entry');e.hidden=!e.hidden">+ Add entry</button>
-  <button class="ghost" type="button" onclick="var e=document.getElementById('manage-periods');e.hidden=!e.hidden">Manage quota periods</button>
-  <div data-src="/ui/wan-pause" data-interval="30000"></div>
 </div>
 
 <section class="card" id="add-entry" hidden>
@@ -51,29 +52,6 @@
     <div class="row-actions"><button type="submit">Add</button></div>
   </form>
 </section>
-
-<section class="card" id="manage-periods" hidden>
-  <h2>Manage quota periods <span class="muted">— when each period starts, and the plan's cap</span></h2>
-  <form method="post" action="/quota-periods/add" class="entry-form">
-    <label>Starts<input name="start_date" type="date" required></label>
-    <label>at (UTC)<input name="start_time" type="time" value="00:00"></label>
-    <label>Bandwidth limit<input name="limit" placeholder="e.g. 1 TB (blank = none)"></label>
-    <label>Note<input name="note" placeholder="e.g. August quota"></label>
-    <div class="row-actions"><button type="submit">Add period</button></div>
-  </form>
-  {# "Renew now" rather than another time field: the start-day snapshot is a reading of a
-     running accumulator, so it only means "what predates this period" at the instant it is
-     taken. Creating the period from that same instant makes the two agree by construction. #}
-  <form method="post" action="/quota/renew" class="entry-form"
-        onsubmit="return confirm('Start a new quota period right now? Today is divided at this moment, exactly.')">
-    <label>Bandwidth limit<input name="limit" placeholder="e.g. 500 GB (blank = none)"></label>
-    <label>Note<input name="note" placeholder="e.g. October quota"></label>
-    <div class="row-actions"><button type="submit">Renew now — divides today exactly</button></div>
-  </form>
-  <div data-src="/ui/quota-periods" data-interval="0">Loading…</div>
-</section>
-
-<div data-src="/ui/ledger-remaining" data-interval="0" data-unit-aware></div>
 
 <div class="summary" data-src="/ui/wan-summary" data-interval="60000" data-ranged data-unit-aware></div>
 

@@ -1,0 +1,9 @@
+{% from "_net_parts.html" import headline, amount, bar with context %}
+{{ headline(v) }}
+{% if rows %}
+<ul class="people">
+  {% for r in rows %}
+  <li><div class="line"><span class="name">{{ r.label }}</span>{{ amount(r) }}</div>{{ bar(r) }}</li>
+  {% endfor %}
+</ul>
+{% endif %}

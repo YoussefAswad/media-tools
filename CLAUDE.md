@@ -149,6 +149,20 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `.filters` group named in the panel's `data-chip-filters`. Summary tiles go through
   `_summary.html`, which takes dicts (`value`, `label`, `tone`, `title`, `hide_when_zero`, …);
   don't fork it. `static/` is `poll.js` (the engine) + one file per page that needs more.
+- **Five tabs and Settings, phone first.** Overview, Activity (`/jobs`), Library, Internet,
+  System (`/monitoring`); the nav is one element that CSS moves to the bottom edge on phones.
+  Internet replaced the Bandwidth and Quota tabs (`/quota` redirects; `/downloads` is its history
+  page), and notes below that name those tabs mean it. `web/plan.py` computes every plan and
+  per-person figure for both the Overview and Internet. New UI is checked at 390 px and in both
+  themes: use the colour tokens, `--on-accent` for text on a coloured fill, and `--mark` /
+  `--mark-over` for bars.
+- **Times are stored in UTC and shown in the viewer's zone** (`web/localtime.py`), which the
+  browser sends as a `tz` cookie. Not the container's `TZ`: it is `EET`, which follows Greek
+  daylight saving and is an hour off Cairo for about four weeks each spring. A form carries the
+  zone it was drawn in, so what was typed means what its label said. Pages not yet redesigned
+  still show UTC.
+- **A plan's unit is read off its byte count**: a whole number of GiB was entered in GiB
+  (`plan.is_gib`), and the page then defaults to GiB. The ISP here writes "GB" and counts GiB.
 - **Schema migrations go through one helper.** Each table module declares a module-level
   `_<TABLE>_ADDED` map of *columns added after its first release* (`{"progress": "REAL", ...}`)
   and calls `mediacore.db.add_columns(db, "<table>", _<TABLE>_ADDED)` right after its

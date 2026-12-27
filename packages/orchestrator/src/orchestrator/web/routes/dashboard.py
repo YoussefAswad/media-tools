@@ -1,15 +1,206 @@
-"""The overview dashboard: widgets composed from the other tabs' partials."""
+"""The Overview: what needs you, what is running, what is left of the plan, what happened."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from orchestrator.web.deps import page, require_ui_auth
+from orchestrator.monitor import read_disk
+from orchestrator.queue import DEAD, FAILED, PROCESSING, QUEUED
+from orchestrator.services import Services
+from orchestrator.util import human_bytes
+from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.localtime import viewer_zone, when_label
+from orchestrator.web.outcomes import STEP_WORDS, outcome
+from orchestrator.web.plan import people_rows, plan_iec, plan_view, usage, window
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
+#: how many failed jobs are spelled out before the rest become a count.
+_FAILED_SHOWN = 3
+_RECENT_SHOWN = 6
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request) -> HTMLResponse:
-    """Overview dashboard: at-a-glance widgets composed from the other tabs' partials."""
-    return page(request, "dashboard.html", {})
+    return page(request, "overview.html")
+
+
+@router.get("/ui/ov-state", response_class=HTMLResponse)
+def ui_ov_state(request: Request) -> HTMLResponse:
+    queue = services_of(request).queue
+    counts = queue.counts()
+    return partial(request, "_ov_state.html", {
+        "paused": queue.is_paused(),
+        "running": counts.get(PROCESSING, 0),
+        "waiting": counts.get(QUEUED, 0),
+    })
+
+
+@router.get("/ui/ov-attention", response_class=HTMLResponse)
+def ui_ov_attention(request: Request, units: str | None = None) -> HTMLResponse:
+    """Everything that wants a person, or nothing at all: an empty panel takes no space."""
+    services = services_of(request)
+    items = _plan_items(request, services, units)
+    if services.source_enabled("wan") and services.snapshot("wan").ok is False:
+        items.append({
+            "title": "The router is not answering",
+            "text": "Internet use is not being counted until it does.",
+            "links": [("/monitoring", "Open System")],
+        })
+    failed = services.queue.list(statuses=(FAILED, DEAD), limit=_FAILED_SHOWN)
+    counts = services.queue.counts()
+    for job in failed:
+        tries = f"Tried {job.attempts} time{'' if job.attempts == 1 else 's'}."
+        error = (job.error or "").strip()
+        items.append({
+            "title": f"{job.label or 'A job'} failed",
+            "text": f"{tries} {error[:180]}{'…' if len(error) > 180 else ''}".strip(),
+            "retry": job.id,
+            "links": [(f"/jobs/{job.id}", "Details")],
+        })
+    more = counts.get(FAILED, 0) + counts.get(DEAD, 0) - len(failed)
+    if more > 0:
+        items.append({"title": f"{more} more failed", "text": "",
+                      "links": [("/jobs", "Open Activity")]})
+    for alert in services.alerts.active():
+        items.append({"title": alert.label, "text": alert.detail or "",
+                      "links": [("/monitoring", "Open System")]})
+    return partial(request, "_ov_attention.html", {"items": items})
+
+
+def _plan_items(request: Request, services: Services, units: str | None) -> list[dict]:
+    win = window(services)
+    if win.period is None:
+        return []
+    result = usage(services, win)
+    v = plan_view(services, win, result, viewer_zone(request))
+    iec = plan_iec(services, units)
+
+    def size(n: float) -> str:
+        return human_bytes(n, iec=iec).replace(".00 ", " ")
+
+    items = []
+    links = [("/internet", "Who used it")]
+    if v["stale"]:
+        links.insert(0, ("/internet#renewed-earlier", "Enter the renewal"))
+    stale = f" This period is {v['age_days']} days old. Has the plan renewed?" if v["stale"] else ""
+    if v["tone"] == "over":
+        items.append({"title": f"{size(-v['left'])} over the internet plan",
+                      "text": f"{size(v['used'])} of {size(v['limit'])}.{stale}", "links": links})
+    elif v["tone"] == "warn":
+        items.append({"title": f"{size(v['left'])} of internet left",
+                      "text": f"{round(v['pct'])}% of the plan is used.{stale}", "links": links})
+    elif v["stale"]:
+        items.append({"title": "Has the internet plan renewed?",
+                      "text": f"This period is {v['age_days']} days old.", "links": links})
+    for row in people_rows(result, services.config.quotas):
+        if row["tone"] == "over":
+            items.append({
+                "title": f"{row['label']} is over their share",
+                "text": f"{size(row['used'])} of {size(row['allocation'])}.",
+                "links": [("/internet#who", "Who used it")],
+            })
+    return items
+
+
+@router.get("/ui/ov-now", response_class=HTMLResponse)
+def ui_ov_now(request: Request) -> HTMLResponse:
+    queue = services_of(request).queue
+    waiting = queue.list(statuses=(QUEUED,), limit=2, oldest_first=True)
+    total = queue.counts().get(QUEUED, 0)
+    return partial(request, "_ov_now.html", {
+        "jobs": [
+            {
+                "id": j.id, "label": j.label or "A job", "progress": j.progress,
+                "step": STEP_WORDS.get(j.current_step or "", j.current_step or "Starting"),
+                "note": j.progress_note,
+            }
+            for j in queue.list(statuses=(PROCESSING,))
+        ],
+        "waiting": [j.label or "A job" for j in waiting],
+        "more": total - len(waiting),
+        "paused": queue.is_paused(),
+    })
+
+
+@router.get("/ui/ov-internet", response_class=HTMLResponse)
+def ui_ov_internet(request: Request, units: str | None = None) -> HTMLResponse:
+    services = services_of(request)
+    win = window(services)
+    result = usage(services, win)
+    return partial(request, "_ov_internet.html", {
+        "v": plan_view(services, win, result, viewer_zone(request)),
+        "rows": [r for r in people_rows(result, services.config.quotas) if not r["heading"]],
+        "iec": plan_iec(services, units),
+    })
+
+
+@router.get("/ui/ov-recent", response_class=HTMLResponse)
+def ui_ov_recent(request: Request) -> HTMLResponse:
+    """One line per title. A title that was run twice shows its latest run only."""
+    services = services_of(request)
+    tz = viewer_zone(request)
+    seen: set[str] = set()
+    labels: set[str] = set()
+    rows: list[dict] = []
+    for action in services.audit.recent(limit=200):
+        job_id = action["job_id"]
+        if not job_id or job_id in seen:
+            continue
+        seen.add(job_id)
+        job = services.queue.get(job_id)
+        if job is not None and job.status in (PROCESSING, QUEUED):
+            continue  # not finished: "Working on now" has it
+        stem = (action["path"] or "").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        label = (job.label if job else None) or stem or "Library scan"
+        if label in labels:
+            continue
+        labels.add(label)
+        text, failed = outcome(services.audit.for_job(job_id))
+        rows.append({"id": job_id if job else None, "label": label, "text": text,
+                     "failed": failed, "when": when_label(action["ts"], tz)})
+        if len(rows) == _RECENT_SHOWN:
+            break
+    return partial(request, "_ov_recent.html", {"rows": rows})
+
+
+@router.get("/ui/ov-server", response_class=HTMLResponse)
+def ui_ov_server(request: Request) -> HTMLResponse:
+    services = services_of(request)
+    rows: list[dict] = []
+    for watch in services.config.monitoring.disks:
+        rep = read_disk(watch)
+        if rep is None:
+            rows.append({"name": watch.label, "text": "Not reachable", "tone": "fail"})
+            continue
+        rows.append({
+            "name": rep.label,
+            "text": f"{human_bytes(rep.free)} free, {round(rep.pct)}% full",
+            "tone": {"warn": "warn", "crit": "fail"}.get(rep.severity, "ok"),
+        })
+    docker = services.snapshot("docker")
+    if services.source_enabled("docker"):
+        up = sum(1 for c in docker.rows if c.up)
+        sick = sum(1 for c in docker.rows if c.up and c.health == "unhealthy")
+        total = len(docker.rows)
+        rows.append(_source_row(
+            "Containers", docker.ok,
+            f"{up} of {total} running" + (f", {sick} unhealthy" if sick else ""),
+            "fail" if up < total else ("warn" if sick else "ok")))
+    smart = services.snapshot("smart")
+    if services.source_enabled("smart"):
+        bad = [d.name for d in smart.rows if not d.passed]
+        rows.append(_source_row(
+            "Drives", smart.ok, f"{', '.join(bad)} failing" if bad else "All healthy",
+            "fail" if bad else "ok"))
+    return partial(request, "_ov_server.html", {"rows": rows})
+
+
+def _source_row(name: str, ok: bool | None, text: str, tone: str) -> dict:
+    """A monitored source's line. Unreachable and not-yet-read are never shown as healthy."""
+    if ok is None:
+        return {"name": name, "text": "Not read yet", "tone": ""}
+    if not ok:
+        return {"name": name, "text": "Not answering", "tone": "warn"}
+    return {"name": name, "text": text, "tone": tone}

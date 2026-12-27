@@ -1,0 +1,12 @@
+{# Inline stroke icons for the navigation. Decorative: the label beside each one names it. #}
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == "overview" %}<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>
+{%- elif name == "activity" %}<path d="M3 12h4l3-8 4 16 3-8h4"/>
+{%- elif name == "library" %}<path d="M4 4h16v16H4zM4 9h16M9 9v11"/>
+{%- elif name == "internet" %}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>
+{%- elif name == "system" %}<path d="M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01"/>
+{%- elif name == "settings" %}<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+{%- endif %}</svg>
+{%- endmacro %}

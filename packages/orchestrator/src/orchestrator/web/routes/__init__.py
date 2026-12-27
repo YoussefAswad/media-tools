@@ -10,10 +10,10 @@ from orchestrator.web.routes import (
     dashboard,
     downloads,
     health,
+    internet,
     jobs,
     library,
     monitoring,
-    quota,
     webhooks,
 )
 
@@ -25,7 +25,7 @@ ROUTERS = [
     jobs.router,
     library.router,
     downloads.router,
-    quota.router,
+    internet.router,
     monitoring.router,
     config.router,
 ]
