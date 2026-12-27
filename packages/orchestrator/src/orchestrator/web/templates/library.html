@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_skel.html" import skel %}
 {% block nav_lib %}active{% endblock %}
 {% block title %}Library — Media Orchestrator{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Library</h1><p>Files already on the disk, and what could be cleaned up in them</p></div></div>
 
 <section class="card">
-  <div data-src="/ui/library-summary" data-interval="5000"><p class="muted">Loading…</p></div>
+  <div data-src="/ui/library-summary" data-interval="5000">{{ skel(1) }}</div>
   {# with nothing indexed there is one useful thing to do here, so it starts open #}
   <details class="fold" id="scan-panel"{{ " open" if first_run }}>
     <summary>Scan the library</summary>
@@ -71,7 +72,7 @@
   <section class="card">
     <h2>Files</h2>
     <div id="library-panel" data-src="/ui/library" data-interval="0" data-searchable data-paged
-         data-chip-filters="lib-status,lib-reason,lib-sort"><p class="muted">Loading…</p></div>
+         data-chip-filters="lib-status,lib-reason,lib-sort">{{ skel(10) }}</div>
   </section>
   <div class="selbar" id="lib-bar" hidden>
     <button type="button" class="btn plain" id="lib-clear">Clear</button>

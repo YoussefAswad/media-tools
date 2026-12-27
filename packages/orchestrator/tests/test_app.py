@@ -817,3 +817,11 @@ def test_the_site_can_be_installed_on_a_phone(client):
     for icon in manifest["icons"]:
         r = client.get(icon["src"])
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+
+
+@pytest.mark.parametrize("path", ["/", "/jobs", "/library", "/internet", "/downloads", "/monitoring"])
+def test_pages_start_as_skeletons_and_hold_their_height(client, path):
+    html = client.get(path).text
+    assert "data-skel" in html and "Loading…" not in html
+    # it has to be in force before the first paint, so before the body
+    assert html.index("/static/heights.js") < html.index("<body>")

@@ -78,13 +78,40 @@
     return qs ? base + "?" + qs : base;
   }
 
+  // heights.js holds a panel at its last height until data-ready; fill that space with rows
+  function fill(el) {
+    var row = el.querySelector("[data-skel] .skel-row:last-child");
+    var h = window.PanelHeights.known[el.dataset.src] || 0;
+    for (var i = 0; row && i < 20 && row.parentNode.offsetHeight < h; i += 1) {
+      row.parentNode.appendChild(row.cloneNode(true));
+    }
+  }
+
+  function ready(el) {
+    if (el.hasAttribute("data-ready")) return;
+    el.setAttribute("data-ready", "");
+    window.PanelHeights.remember(el);  // the first answer only: later ones may be filtered or opened
+  }
+
+  // grey shapes promise an answer, so they must not stay up when there is none
+  function failed(el, seq) {
+    if (seq !== el._seq || el.hasAttribute("data-ready")) return;
+    var skel = el.querySelector("[data-skel]");
+    if (!skel) return;
+    var p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Could not load this. Refresh the page to try again.";
+    skel.replaceWith(p);
+  }
+
   function refresh(el) {
     // a slow reply must not overwrite the answer to a later question
     var seq = el._seq = (el._seq || 0) + 1;
     fetch(buildUrl(el), { headers: { "X-Requested-With": "poll" } })
       .then(function (r) { return r.ok ? r.text() : null; })
       .then(function (html) {
-        if (seq !== el._seq || html === null || html === el._lastHtml) return;  // unchanged: don't touch the DOM
+        if (html === null) { failed(el, seq); return; }
+        if (seq !== el._seq || html === el._lastHtml) return;  // unchanged: don't touch the DOM
         // sections the reader opened stay open, matched by data-key
         var open = Array.prototype.map.call(
           el.querySelectorAll("details[data-key][open]"), function (d) { return d.dataset.key; });
@@ -93,9 +120,10 @@
           if (open.indexOf(d.dataset.key) >= 0) d.open = true;
         });
         el._lastHtml = html;
+        ready(el);
         if (el._onSwap) el._onSwap();  // let a panel re-apply state the swap just wiped
       })
-      .catch(function () {});
+      .catch(function () { failed(el, seq); });
   }
 
   // a chip is a toggle, so say so for anything not reading the colour
@@ -120,6 +148,7 @@
     });
   });
 
+  panels.forEach(fill);
   panels.forEach(function (el) {
     refresh(el);
     var interval = parseInt(el.dataset.interval || "3000", 10);

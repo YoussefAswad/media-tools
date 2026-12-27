@@ -1,0 +1,7 @@
+{# What a panel shows until its first answer arrives: grey shapes about the size of what is coming.
+   The size is only a first guess. heights.js then holds the height the panel had last time. #}
+{% macro skel(rows=3, kind="rows") -%}
+<div class="skel" data-skel><span class="skel-word">Loading</span>
+{%- if kind == "chart" %}<i class="big"></i><i class="bar"></i><i></i><i class="plot"></i>{% endif %}
+{%- for _ in range(rows) %}<div class="skel-row"><i></i><i></i></div>{% endfor %}</div>
+{%- endmacro %}

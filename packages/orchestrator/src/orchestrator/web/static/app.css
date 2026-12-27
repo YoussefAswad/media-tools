@@ -210,6 +210,23 @@ a.name:hover { text-decoration: underline; }
 .next { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted); }
 .next strong { color: var(--fg); font-weight: 600; }
 
+/* Shown until a panel's first answer (_skel.html). The space is taken at once, but the shapes only
+   appear after a moment, so a quick answer does not flash grey first. */
+.skel { animation: skel-in .2s ease-out .15s backwards; }
+.skel i { display: block; height: 13px; border-radius: 6px; background: var(--track); animation: skel-pulse 1.4s ease-in-out infinite; }
+.skel > i { margin-top: 14px; width: 60%; }
+.skel > .big { height: 34px; width: 45%; margin-top: 4px; }
+.skel > .bar { height: 10px; width: 100%; }
+.skel > .plot { height: 110px; width: 100%; }
+.skel-row { padding: 14px 0; border-top: 1px solid var(--border); }
+.skel-word + .skel-row { border-top: 0; padding-top: 4px; }
+.skel-row i:first-of-type { width: 65%; }
+.skel-row i:last-of-type { width: 40%; margin-top: 10px; }
+.skel-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes skel-in { from { opacity: 0; } }
+@keyframes skel-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .skel, .skel i { animation: none; } }
+
 .rows, .people, .devices { list-style: none; margin: 0; padding: 0; }
 .rows > li { padding: 12px 0; border-top: 1px solid var(--border); }
 .rows > li:last-child { padding-bottom: 0; }
