@@ -12,6 +12,11 @@
   <title>{% block title %}Media Orchestrator{% endblock %}</title>
   <link rel="icon" href="data:image/svg+xml,&lt;svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22&gt;&lt;text y=%22.9em%22 font-size=%2288%22&gt;🎞️&lt;/text&gt;&lt;/svg&gt;">
   <meta name="color-scheme" content="light dark">
+  {# Added to a phone's home screen, the site opens like an app, without the address bar. #}
+  <link rel="manifest" href="/static/manifest.json" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171d25" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
