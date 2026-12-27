@@ -36,6 +36,7 @@ from orchestrator.steps import (
     Step,
     StepResult,
     build_pipeline,
+    shift_journal,
 )
 
 log = logging.getLogger(__name__)
@@ -207,6 +208,13 @@ class Dispatcher:
         instance = self.services.arr_instance(event.app)
         local_path = str(to_local(instance, remote_path)) if instance else remote_path
 
+        pending = shift_journal.find_moved(
+            self.services.config.audit.state_dir, job_id, local_path
+        )
+        if pending is not None:
+            log.info("job %s: resuming the shift to %s", job_id, pending.destination)
+            local_path = str(pending.destination)
+
         ctx = JobContext(
             services=self.services,
             job_id=job_id,
@@ -216,6 +224,7 @@ class Dispatcher:
             prune_runner=self.prune_runner,
             set_progress=set_progress,
             steps=tuple(s.name for s in self.pipeline.steps),
+            pending_shift=pending,
         )
         return self.pipeline.run(ctx, set_step=set_step)
 

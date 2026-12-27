@@ -25,7 +25,8 @@ from orchestrator.util import (
     parse_time,
     range_bounds,
 )
-from orchestrator.wan_usage import display_name, fold_identities
+from orchestrator.wan_usage import DeviceUsage, display_name, fold_identities
+from orchestrator.wan_usage import subtract as wan_subtract
 from orchestrator.web.deps import KINDS, page, partial, require_ui_auth, services_of, use_iec
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
@@ -146,12 +147,20 @@ def ui_ledger_chart(
 @router.get("/ui/ledger-remaining", response_class=HTMLResponse)
 def ui_ledger_remaining(request: Request, units: str | None = None) -> HTMLResponse:
     """Remaining bandwidth for the current quota period. Independent of the selected range;
-    only rendered when the current period carries a limit."""
+    only rendered when the current period carries a limit.
+
+    Measured from the router, like the Quota tab and the alert. The ledger only knows about
+    downloads: it once left this card offering 732 GB of an 800 GB plan that was already spent.
+    It is used only where no router usage has ever been recorded, and the card says so."""
     services = services_of(request)
     c = services.quota_periods.latest()
     if c is None or c.limit_bytes <= 0:
         return HTMLResponse("")  # no card
-    used = services.ledger.totals(start=c.effective_start, end=None)["total"]
+    measured = services.wan.first_day() is not None
+    if measured:
+        used = services.period_usage(c).household
+    else:
+        used = services.ledger.totals(start=c.effective_start, end=None)["total"]
     remaining = c.limit_bytes - used
     pct = (used / c.limit_bytes * 100) if c.limit_bytes else 0
     tone = "over" if remaining < 0 else ("warn" if pct >= 85 else "ok")
@@ -164,6 +173,7 @@ def ui_ledger_remaining(request: Request, units: str | None = None) -> HTMLRespo
         "pct": min(pct, 100),
         "pct_label": round(pct),
         "tone": tone,
+        "measured": measured,
         "start_date": c.effective_start[:10],
         "start_time": c.start_time,
         "mid_day": c.mid_day,
@@ -280,6 +290,19 @@ def _wan_bounds(
     return _ledger_bounds(services, range, start, end)
 
 
+def _wan_by_device(
+    services: Services, range: str | None, start: str | None, end: str | None
+) -> list[DeviceUsage]:
+    """Per-MAC usage for the window. "This period" divides its start day the way the Quota tab
+    does; any other window is whole days."""
+    lo, hi = _wan_bounds(services, range, start, end)
+    rows = services.wan.by_device(start=lo, end=hi)
+    period = services.quota_periods.latest()
+    if period is not None and not (start or end) and range in (None, "", "period"):
+        rows = wan_subtract(rows, services.period_subtraction(period, side="after"))
+    return rows
+
+
 @router.get("/ui/wan-summary", response_class=HTMLResponse)
 def ui_wan_summary(
     request: Request, range: str | None = None, start: str | None = None,
@@ -295,18 +318,19 @@ def ui_wan_summary(
     if not services.source_enabled("wan"):
         return HTMLResponse("")
     lo, hi = _wan_bounds(services, range, start, end)
-    wan = services.wan.totals(start=lo, end=hi)
+    by_device = _wan_by_device(services, range, start, end)
+    down, up = sum(d.rx for d in by_device), sum(d.tx for d in by_device)
     iec = use_iec(units)
     # Counted the same way the table below counts its rows, from the same fold. A count of MACs
     # would be a second, contradicting answer to the question the table is already answering.
     devices = fold_identities(
-        services.wan.by_device(start=lo, end=hi),
+        by_device,
         services.config.monitoring.router.device_aliases,
     )
     tiles: list[dict] = [
-        {"value": human_bytes(wan["total"], iec=iec), "label": "Household WAN", "tone": "ok"},
-        {"value": human_bytes(wan["downloaded"], iec=iec), "label": "Downloaded", "tone": "queued"},
-        {"value": human_bytes(wan["uploaded"], iec=iec), "label": "Uploaded", "tone": "skip"},
+        {"value": human_bytes(down + up, iec=iec), "label": "Household WAN", "tone": "ok"},
+        {"value": human_bytes(down, iec=iec), "label": "Downloaded", "tone": "queued"},
+        {"value": human_bytes(up, iec=iec), "label": "Uploaded", "tone": "skip"},
         {
             "value": str(len(devices)),
             "label": "Devices seen",
@@ -364,9 +388,8 @@ def ui_wan_devices(
     end: str | None = None, units: str | None = None,
 ) -> HTMLResponse:
     services = services_of(request)
-    lo, hi = _wan_bounds(services, range, start, end)
     aliases = services.config.monitoring.router.device_aliases
-    rows = fold_identities(services.wan.by_device(start=lo, end=hi), aliases)
+    rows = fold_identities(_wan_by_device(services, range, start, end), aliases)
     total = sum(r.total for r in rows)
     # Keyed by identity, not by MAC: a phone that has rotated its address since the window began
     # is one row here but a different MAC in the live snapshot, and joining on MAC showed it "—"

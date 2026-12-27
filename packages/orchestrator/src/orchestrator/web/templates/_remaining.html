@@ -10,6 +10,6 @@
   </div>
   <div class="remaining-bar-wrap">
     <div class="remaining-bar"><div class="remaining-fill" style="width: {{ pct }}%"></div></div>
-    <div class="remaining-sub muted">{{ used }} of {{ limit }} used ({{ pct_label }}%)</div>
+    <div class="remaining-sub muted">{{ used }} of {{ limit }} used ({{ pct_label }}%){% if not measured %} · tracked downloads only{% endif %}</div>
   </div>
 </div>

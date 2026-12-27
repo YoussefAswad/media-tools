@@ -14,15 +14,20 @@ panel that polls a snapshot it does not need is the stale-as-live trap in a diff
 from __future__ import annotations
 
 import datetime as _dt
+import logging
 
-from fastapi import APIRouter, Depends, Form, Request, Response
+import yaml
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
-from mediacore.config import replace_mapping_block, save_text
+from mediacore.config import parse_config, replace_mapping_block, save_text
 
+from orchestrator.config import OrchestratorConfig
 from orchestrator.quota import Attribution
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of, use_iec
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
@@ -402,7 +407,19 @@ def quota_assign(
 
     path = services.config_path
     raw = path.read_text() if path.exists() else ""
-    save_text(path, replace_mapping_block(raw, "quotas", "devices", devices))
+    text = replace_mapping_block(raw, "quotas", "devices", devices)
+    # Checked before it touches the file: a config that does not load back stops the service
+    # from starting at all, and locks the user out of the tab that would let them repair it.
+    try:
+        saved = parse_config(OrchestratorConfig, text).quotas.devices
+    except (ValueError, yaml.YAMLError) as exc:
+        saved = None
+        log.warning("quota: refusing to assign %r, the config would not load: %s", name, exc)
+    if saved != devices:
+        raise HTTPException(
+            status_code=400, detail="That device name cannot be saved. The config is unchanged."
+        )
+    save_text(path, text)
     services.reload_config()
     return RedirectResponse("/quota", status_code=303)
 
