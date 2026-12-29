@@ -113,6 +113,10 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
 
 ## Conventions
 
+- **This repository and its Docker image are public.** Use invented names for people, devices and
+  addresses in code, tests, docs and commit messages (Zoe, Laura, Jamie; `Linux-Desktop`, `PC-200`).
+  The real ones are only in the live config and database. History was rewritten on 2026-12-29 to remove them,
+  so older commit ids no longer exist.
 - **Best-effort clients never raise.** `Notifier`, `QbitClient`, `JellyfinClient` log and return
   `None`/`False` on any failure. A failed notification/refresh/snapshot must not fail a job.
 - **mkvprune stays pure.** Standard library only, no network, no third-party deps. It's invoked as
