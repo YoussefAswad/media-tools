@@ -119,11 +119,13 @@ def ui_mon_containers(request: Request) -> HTMLResponse:
     docker = services.snapshot("docker")
     # what is wrong first, then the ones an alert watches, then by name
     rank = {"fail": 0, "warn": 1, "": 2}
-    rows = sorted((container_row(c, watch) for c in docker.rows),
+    updates = {(i.name, i.image_id) for i in services.snapshot("updates").rows if i.update}
+    rows = sorted((container_row(c, watch, updates) for c in docker.rows),
                   key=lambda r: (rank.get(r["tone"], 3), not r["watched"], r["name"]))
     ctx = {
         "rows": rows,
         "bad": [r for r in rows if r["tone"] != "ok"],
+        "updates": [r["name"] for r in rows if r["outdated"]],
         "enabled": services.source_enabled("docker"),
         "status": docker.ok,  # None = collecting, True = ok, False = unreachable
     }

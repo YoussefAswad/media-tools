@@ -860,3 +860,26 @@ def test_every_changing_route_checks_where_the_form_came_from(client) -> None:
         url = path.replace("{", "").replace("}", "")
         r = client.post(url, headers={"Sec-Fetch-Site": "cross-site"}, follow_redirects=False)
         assert r.status_code == 403, path
+
+
+def test_an_update_is_noted_until_the_container_runs_another_image(client) -> None:
+    from mediacore.docker_status import ContainerStatus, ImageStatus
+    from orchestrator.monitor import SourceSnapshot
+
+    services = client.app.state.services
+
+    class On:
+        name = "docker"
+        enabled = True
+        interval_s = 30
+
+    services.sources = [On()]
+    c = ContainerStatus(name="web", state="running", status="Up", health=None, up=True, image_id="old")
+    services.snapshots["docker"] = SourceSnapshot(data=[c], ok=True)
+    assert "available" not in client.get("/ui/mon-containers").text  # never checked
+    services.snapshots["updates"] = SourceSnapshot(
+        data=[ImageStatus("web", "web:latest", "old", "stack", True)], ok=True)
+    body = client.get("/ui/mon-containers").text
+    assert "1 update available: web" in body and "Update available" in body
+    c.image_id = "new"
+    assert "available" not in client.get("/ui/mon-containers").text

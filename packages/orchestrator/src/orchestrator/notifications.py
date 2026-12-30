@@ -45,6 +45,7 @@ EVENTS = (
     "quota-person",
     "monitoring",
     "wan-reconcile",
+    "updates",
 )
 
 _SCHEMA = """

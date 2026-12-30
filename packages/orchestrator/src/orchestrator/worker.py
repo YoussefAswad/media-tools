@@ -17,6 +17,7 @@ from mediacore.notify import PRIORITY_FAILURE, PRIORITY_STATUS
 
 from orchestrator.dispatch import ARR_EVENT, Dispatcher, InsufficientSpaceError
 from orchestrator.monitor import MonitorSource, SourceSnapshot
+from orchestrator.monitor.updates import last_due, pending
 from orchestrator.queue import DEAD
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
@@ -24,6 +25,9 @@ from orchestrator.wan_usage import fold_identities, reconcile
 
 #: meta key holding the last UTC day the WAN record was reconciled against ``metrics``.
 WAN_RECONCILED_KEY = "wan_reconciled_day"
+
+#: meta key holding the day the last weekly update message was due.
+UPDATES_NOTIFIED_KEY = "updates_notified_due"
 
 log = logging.getLogger(__name__)
 
@@ -210,6 +214,9 @@ class Worker(threading.Thread):
         # 4. WAN reconciliation: yesterday's recorded total against the router's sampled rate.
         self._check_wan_reconcile()
 
+        # 5. weekly list of containers with a newer image.
+        self._check_updates()
+
     def _maybe_vacuum(self) -> None:
         """VACUUM at most once per day (gated by a meta timestamp) to reclaim pruned space."""
         today = time.strftime("%Y-%m-%d", time.gmtime())
@@ -326,6 +333,34 @@ class Worker(threading.Thread):
             tags=["warning", "bar_chart"],
             priority=PRIORITY_STATUS,
         )
+
+    def _check_updates(self, now: _dt.datetime | None = None) -> None:
+        """Once a week, say which containers have an update. Waits for a successful check, and
+        only counts as done once delivered, so ntfy being down delays it instead of losing it."""
+        cfg = self.services.config.monitoring.updates
+        images = self.services.snapshot("updates").rows
+        if not self.services.source_enabled("updates") or not images:
+            return
+        due = last_due(now or _dt.datetime.now(), cfg.weekday, cfg.hour).date().isoformat()
+        q = self.services.queue
+        if q.get_meta(UPDATES_NOTIFIED_KEY) == due:
+            return
+        projects = pending(images)
+        count = sum(len(names) for names in projects.values())
+        if count and self.services.notify.enabled("updates"):
+            lines = [f"**{project}**: {', '.join(names)}" for project, names in projects.items()]
+            unknown = [i.name for i in images if i.update is None]
+            if unknown:
+                lines.append(f"Could not check: {', '.join(unknown)}")
+            if not self.services.notify.send(
+                "updates",
+                title=f"{count} update{'s' * (count != 1)} available",
+                body="\n\n".join(lines),
+                tags=["package"],
+                priority=PRIORITY_STATUS,
+            ):
+                return
+        q.set_meta(UPDATES_NOTIFIED_KEY, due)
 
     @staticmethod
     def _crossed(used: int, limit: int, pcts: list[int], already: int) -> int | None:

@@ -230,16 +230,23 @@ def test_build_sources_lists_every_source_enabled_or_not() -> None:
     from orchestrator.monitor import build_sources
 
     names = [s.name for s in build_sources(_mon())]
-    assert names == ["disk", "docker", "system", "smart", "wan"]
+    assert names == ["disk", "docker", "system", "smart", "wan", "updates"]
 
 
 def test_only_configured_sources_report_enabled() -> None:
-    from orchestrator.config import DockerSource, RouterSource, SmartSource, SystemSource
+    from orchestrator.config import (
+        DockerSource,
+        RouterSource,
+        SmartSource,
+        SystemSource,
+        UpdatesSource,
+    )
     from orchestrator.monitor import build_sources
 
     off = {s.name: s.enabled for s in build_sources(_mon())}
     assert off == {
-        "disk": True, "docker": False, "system": False, "smart": False, "wan": False
+        "disk": True, "docker": False, "system": False, "smart": False, "wan": False,
+        "updates": False,
     }
 
     on = {
@@ -247,6 +254,7 @@ def test_only_configured_sources_report_enabled() -> None:
         for s in build_sources(
             _mon(
                 docker=DockerSource(enabled=True),
+                updates=UpdatesSource(enabled=True),
                 system=SystemSource(enabled=True),
                 smart=SmartSource(enabled=True),
                 router=RouterSource(enabled=True, password="pw"),
@@ -401,3 +409,33 @@ def test_a_drive_alert_follows_the_drive_not_its_name(tmp_path) -> None:
     assert [a.key for a in engine.active()] == ["smart:A"]
     assert poll(drive("nvme1", "A", True), drive("nvme0", "B", True)) == [("nvme1 SMART", "recovery")]
     assert engine.active() == []
+
+
+def test_updates_need_the_docker_source_too_and_retry_sooner_after_a_failure(monkeypatch) -> None:
+    from mediacore.docker_status import ImageStatus
+    from orchestrator.config import UpdatesSource
+    from orchestrator.monitor import UpdateMonitor
+
+    on = UpdatesSource(enabled=True)
+    assert UpdateMonitor(_mon(updates=on)).enabled is False
+    src = UpdateMonitor(_mon(updates=on, docker=DockerSource(enabled=True)))
+    assert src.enabled is True and src.interval_s == 21600
+
+    row = ImageStatus("a", "a:latest", "sha256:1", "stack", None)
+    for unreachable in (None, [row]):  # no socket, or no registry answered
+        monkeypatch.setattr(src.client, "image_updates", lambda r=unreachable: r)
+        assert src.collect()[2] is None and src.interval_s == 900
+    row.update = False
+    monkeypatch.setattr(src.client, "image_updates", lambda: [row])
+    assert src.collect()[2] == [row] and src.interval_s == 21600
+
+
+def test_last_due_is_the_latest_past_slot() -> None:
+    import datetime as dt
+
+    from orchestrator.monitor.updates import last_due
+
+    sat = dt.datetime(2026, 1, 3, 10)  # a Saturday
+    assert last_due(sat, "saturday", 10) == sat
+    assert last_due(sat - dt.timedelta(minutes=1), "saturday", 10) == sat - dt.timedelta(days=7)
+    assert last_due(sat + dt.timedelta(days=6), "saturday", 10) == sat

@@ -78,3 +78,40 @@ def test_enrich_stats_fills_running_only(monkeypatch) -> None:
     client.enrich_stats([running, stopped])
     assert running.cpu_pct == 12.5 and running.mem_used == 500
     assert stopped.cpu_pct is None  # stopped containers are skipped
+
+
+def test_image_updates(monkeypatch) -> None:
+    """One container per case; the daemon's answers are keyed by path."""
+    refs = {
+        "behind": "reg.io/a/behind", "current": "current:1", "pinned": "pinned:1@sha256:p",
+        "built": "built:latest", "private": "private:latest",
+    }
+    answers: dict[str, object] = {
+        "/containers/json?all=1": [
+            {"Names": [f"/{n}"], "Id": n, "ImageID": f"sha256:{n}", "Image": "sha256:moved",
+             "Labels": {"com.docker.compose.project": "stack"}}
+            for n in refs
+        ],
+        "/distribution/reg.io/a/behind:latest/json": {"Descriptor": {"digest": "sha256:new"}},
+        "/distribution/current:1/json": {"Descriptor": {"digest": "sha256:cur"}},
+    }
+    local = {"behind": ["reg.io/a/behind@sha256:old"], "current": ["x@sha256:0", "x@sha256:cur"],
+             "pinned": ["pinned@sha256:p"], "built": [], "private": ["private@sha256:z"]}
+    for n, ref in refs.items():
+        answers[f"/containers/{n}/json"] = {"Config": {"Image": ref}}
+        answers[f"/images/sha256:{n}/json"] = {"RepoDigests": local[n]}
+
+    def get(path, *, timeout=None):
+        return json.dumps(answers[path]).encode() if path in answers else None
+
+    client = DockerStatusClient("/nonexistent.sock")
+    monkeypatch.setattr(client, "_get", get)
+    got = client.image_updates()
+    assert got is not None
+    assert {i.name: i.update for i in got} == {
+        "behind": True, "current": False, "pinned": False, "built": False, "private": None
+    }
+    assert got[0].image == "reg.io/a/behind" and got[0].project == "stack"
+
+    monkeypatch.setattr(client, "_get", lambda path, *, timeout=None: None)
+    assert client.image_updates() is None

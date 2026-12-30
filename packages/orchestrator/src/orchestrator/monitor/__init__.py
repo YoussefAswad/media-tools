@@ -1,4 +1,4 @@
-"""Monitored sources: disks, containers, host system, drive SMART, per-device WAN usage.
+"""Monitored sources: disks, containers, image updates, host system, drive SMART, WAN usage.
 
 Each source declares its own name, enabled-ness and interval, and knows how to collect itself.
 The worker loops over :func:`build_sources` with one generic interval gate; the web routes read
@@ -17,6 +17,7 @@ from orchestrator.monitor.disk import DiskMonitor, DiskReport, collect_disks, re
 from orchestrator.monitor.docker import ContainerMonitor, collect_containers
 from orchestrator.monitor.smart import SmartMonitor, collect_smart
 from orchestrator.monitor.system import SystemMonitor, collect_system
+from orchestrator.monitor.updates import UpdateMonitor
 from orchestrator.monitor.wan import WanDeps, WanMonitor, WanSnapshot, paused_until
 
 
@@ -35,6 +36,7 @@ def build_sources(
         SystemMonitor(mon),
         SmartMonitor(mon),
         WanMonitor(mon, wan),
+        UpdateMonitor(mon),
     ]
 
 
@@ -48,6 +50,7 @@ __all__ = [
     "SmartMonitor",
     "SourceSnapshot",
     "SystemMonitor",
+    "UpdateMonitor",
     "WanDeps",
     "WanMonitor",
     "WanSnapshot",

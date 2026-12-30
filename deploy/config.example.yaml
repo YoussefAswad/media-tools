@@ -56,6 +56,7 @@ notifications:
   monitoring: {}
   # yesterday's recorded WAN total disagreed with the router's own sampled rate (daily check).
   wan_reconcile: {}
+  updates: {}        # weekly list of containers with a newer image (monitoring.updates)
 
 # qBittorrent connection for the Downloads bandwidth ledger (omit to disable auto-capture).
 qbit:
@@ -231,6 +232,13 @@ monitoring:
     interval_s: 30             # how often container state + stats are polled
     stats: true                # also collect per-container CPU % and memory (adds ~1-2s per poll)
     watch: []                  # names to alert on when down/unhealthy; [] = every container seen
+  # Newer images for the running containers, over the same socket (needs docker.enabled). Only
+  # reports: a note on the System tab and one weekly message. It never installs anything.
+  updates:
+    enabled: false
+    interval_s: 21600          # how often the registries are asked (6h)
+    weekday: saturday          # when the weekly message is sent, container time zone
+    hour: 10
   container_alert:             # short sustain rides out a normal restart/redeploy
     sustain_s: 60              # a container must stay down this long before alerting
     clear_s: 0                 # recover as soon as it's back

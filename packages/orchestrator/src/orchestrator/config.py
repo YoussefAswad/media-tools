@@ -71,6 +71,24 @@ class DockerSource(BaseModel):
     watch: list[str] = Field(default_factory=list)
 
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+class UpdatesSource(BaseModel):
+    """Checks whether newer images are out for the running containers, over the same socket as
+    ``docker`` (which must be enabled too). It only reports: a note per container on the System
+    tab and one message a week. Nothing is ever installed."""
+
+    enabled: bool = False
+    #: how often the registries are asked (seconds). They change slowly and some limit requests.
+    interval_s: int = Field(default=21600, ge=900)
+    #: when the weekly message is sent, in the container's time zone. Sent late if it was off then.
+    weekday: Literal[
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+    ] = "saturday"
+    hour: int = Field(default=10, ge=0, le=23)
+
+
 class SystemSource(BaseModel):
     """Host CPU / RAM / temps / network via the dashdot container's REST API. Reads dashdot (which
     already has privileged host access) instead of granting this container /proc + /sys. Disabled
@@ -175,6 +193,8 @@ class MonitoringConfig(BaseModel):
     disk_alert: AlertRule = AlertRule(sustain_s=120, clear_s=300, cooldown_s=21600)
     #: container up/down monitoring (needs the docker socket bind-mounted).
     docker: DockerSource = DockerSource()
+    #: newer images for the running containers (needs ``docker`` enabled).
+    updates: UpdatesSource = UpdatesSource()
     #: debounce/hysteresis for container alerts (short sustain survives a restart/redeploy).
     container_alert: AlertRule = AlertRule(sustain_s=60, clear_s=0, cooldown_s=1800)
     #: host system metrics via dashdot (CPU / RAM / temps / network).
@@ -531,6 +551,8 @@ class NotificationsConfig(BaseModel):
     #: Yesterday's recorded WAN total disagreed with the router's own sampled rate — a device-day
     #: is probably over- or under-counted. At most one a day.
     wan_reconcile: NotifyRule = NotifyRule()
+    #: The weekly list of containers with a newer image. Nothing is sent when there are none.
+    updates: NotifyRule = NotifyRule()
 
     #: When ``prune`` is in the pipeline it *fixes* what quality-check flags, and the rollup
     #: already restates the finding — measured over a real day, 153 of 153 rollups repeated the

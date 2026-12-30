@@ -8,9 +8,11 @@
               collecting_msg="Reading the containers…") %}
 {% macro row(r) %}
 <li><div class="line"><span class="name">{{ r.name }}</span><span class="nowrap"><i class="dot {{ r.tone }}"></i>{{ r.label }}</span></div>
-  {% if r.using or r.watched %}<p class="muted">{{ r.using }}{% if r.watched %}{{ ". " if r.using }}Alerts if it stops{% endif %}</p>{% endif %}</li>
+  {% set notes = [r.using, "Alerts if it stops" if r.watched, "Update available" if r.outdated]|select|join(". ") %}
+  {% if notes %}<p class="muted">{{ notes }}</p>{% endif %}</li>
 {% endmacro %}
 <p class="muted">{{ rows|length - bad|length }} of {{ rows|length }} running normally</p>
+{% if updates %}<p class="muted">{{ updates|length }} update{{ "s" if updates|length != 1 }} available: {{ updates|join(", ") }}</p>{% endif %}
 {% if bad %}<ul class="rows">{% for r in bad %}{{ row(r) }}{% endfor %}</ul>{% endif %}
 <details class="fold" data-key="containers"><summary>Show {{ "the others" if bad else "all" }}</summary>
   <ul class="rows">{% for r in rows if r not in bad %}{{ row(r) }}{% endfor %}</ul>

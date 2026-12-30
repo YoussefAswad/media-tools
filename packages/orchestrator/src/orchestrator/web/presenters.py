@@ -75,8 +75,11 @@ def rule_tone(value: float, rule: AlertRule) -> str:
     return "ok"
 
 
-def container_row(c, watch: set[str]) -> dict:
-    """One container: what state it is in, and what it is using."""
+def container_row(c, watch: set[str], updates: set[tuple[str, str]] = frozenset()) -> dict:
+    """One container: what state it is in, what it is using, and whether an update is out.
+
+    ``updates`` holds (name, image id) pairs, so the note goes away as soon as the container runs
+    a different image instead of staying until the next check."""
     if not c.up:
         tone, label = "fail", (c.state or "down").capitalize()
     elif c.health == "unhealthy":
@@ -91,7 +94,7 @@ def container_row(c, watch: set[str]) -> dict:
     if c.mem_used is not None:
         using.append(f"{human_bytes(c.mem_used)} memory")
     return {"name": c.name, "tone": tone, "label": label, "using": ", ".join(using),
-            "watched": c.name in watch}
+            "watched": c.name in watch, "outdated": (c.name, c.image_id) in updates}
 
 
 def disk_growth(services, rep, *, iec: bool = False) -> tuple[str | None, str | None]:

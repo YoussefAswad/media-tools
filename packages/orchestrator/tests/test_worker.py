@@ -317,3 +317,40 @@ def test_saved_pipeline_steps_apply_to_the_next_job(tmp_path):
 
     fixed = Dispatcher(services, steps=build_pipeline(["prune"]))
     assert [s.name for s in fixed.pipeline.steps] == ["prune"]
+
+
+def test_weekly_update_message_is_sent_once_and_survives_ntfy_being_down(tmp_path):
+    from mediacore.docker_status import ImageStatus
+    from orchestrator.monitor import SourceSnapshot
+
+    services = build_test_services(tmp_path)
+    services.notifier = FakeNotifier()
+    services.sources = [types.SimpleNamespace(name="updates", enabled=True)]
+    w = Worker(services)
+    now = _dt.datetime(2026, 1, 3, 12)  # a Saturday, after 10:00
+
+    w._check_updates(now)  # nothing checked yet: say nothing, and stay due
+    assert services.notifier.sent == []
+
+    def image(name, project, update):
+        return ImageStatus(name, f"{name}:latest", f"sha256:{name}", project, update)
+
+    rows = [image("web", "stack", True), image("db", "photos", True), image("ok", "stack", False),
+            image("odd", "stack", None)]
+    services.snapshots["updates"] = SourceSnapshot(data=rows, ok=True)
+    send, services.notifier.send = services.notifier.send, lambda msg: False
+    w._check_updates(now)  # ntfy down
+    services.notifier.send = send
+    w._check_updates(now)
+    w._check_updates(now + _dt.timedelta(days=6))  # still the same week
+    assert len(services.notifier.sent) == 1
+    msg = services.notifier.sent[0]
+    assert msg.title == "2 updates available"
+    assert msg.body == "**stack**: web\n\n**photos**: db\n\nCould not check: odd"
+
+    w._check_updates(now + _dt.timedelta(days=7))
+    assert len(services.notifier.sent) == 2
+    for r in rows:
+        r.update = False
+    w._check_updates(now + _dt.timedelta(days=14))  # nothing to install, nothing to say
+    assert len(services.notifier.sent) == 2

@@ -53,6 +53,24 @@ class ContainerStatus:
     cpu_pct: float | None = None
     mem_used: int | None = None
     mem_limit: int | None = None
+    #: the image this container was created from, to tell whether an update check still applies.
+    image_id: str = ""
+
+
+@dataclass
+class ImageStatus:
+    """Whether the registry has a newer image than the one a container runs."""
+
+    name: str
+    image: str  # the reference it was created from, e.g. "caddy:latest"
+    image_id: str
+    project: str  # compose project, "" outside compose
+    #: None = could not be checked. A pinned (``@sha256:``) or locally built image is never behind.
+    update: bool | None
+
+
+def _with_tag(ref: str) -> str:
+    return ref if ":" in ref.rsplit("/", 1)[-1] else f"{ref}:latest"
 
 
 def _compute_stats(d: dict) -> tuple[float, int, int] | None:
@@ -120,9 +138,53 @@ class DockerStatusClient:
         with ThreadPoolExecutor(max_workers=min(max_workers, len(running))) as ex:
             list(ex.map(_fill, running))
 
-    def _get(self, path: str) -> bytes | None:
+    def image_updates(self, *, max_workers: int = 6) -> list[ImageStatus] | None:
+        """Ask each container's registry whether its tag has moved, or None if the socket is
+        unreachable. The Docker daemon does the asking, so no registry client or login is needed
+        here; private images would need one and come back as ``update=None``."""
+        data = self._json("/containers/json?all=1")
+        if not isinstance(data, list):
+            return None
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            out = list(ex.map(self._image_status, data))
+        out.sort(key=lambda i: i.name)
+        return out
+
+    def _image_status(self, c: dict) -> ImageStatus:
+        out = ImageStatus(
+            name=self._parse(c).name,
+            image=c.get("Image") or "",
+            image_id=c.get("ImageID") or "",
+            project=(c.get("Labels") or {}).get("com.docker.compose.project") or "",
+            update=None,
+        )
+        # the list shows a bare id once the tag has moved on, so ask what it was created from
+        detail = self._json(f"/containers/{c.get('Id')}/json")
+        image = self._json(f"/images/{out.image_id}/json")
+        if detail is None or image is None:
+            return out
+        out.image = detail["Config"]["Image"]
+        digests = image.get("RepoDigests") or []
+        if "sha256:" in out.image or not digests:
+            out.update = False
+            return out
+        remote = self._json(f"/distribution/{_with_tag(out.image)}/json", timeout=20.0)
+        digest = ((remote or {}).get("Descriptor") or {}).get("digest")
+        if digest:
+            out.update = not any(d.endswith(f"@{digest}") for d in digests)
+        return out
+
+    def _json(self, path: str, *, timeout: float | None = None):
+        body = self._get(path, timeout=timeout)
         try:
-            conn = _UnixHTTPConnection(self.socket_path, self.timeout)
+            return None if body is None else json.loads(body)
+        except ValueError:
+            log.warning("docker API returned non-JSON")
+            return None
+
+    def _get(self, path: str, *, timeout: float | None = None) -> bytes | None:
+        try:
+            conn = _UnixHTTPConnection(self.socket_path, timeout or self.timeout)
             conn.request("GET", path)
             resp = conn.getresponse()
             body = resp.read()
@@ -153,4 +215,5 @@ class DockerStatusClient:
             health=health,
             up=(state == "running"),
             id=c.get("Id") or "",
+            image_id=c.get("ImageID") or "",
         )
