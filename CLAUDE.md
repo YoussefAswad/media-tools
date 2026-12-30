@@ -441,7 +441,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
 
 20. **A staging dir moves part of the prune's disk cost, it does not remove it — so both volumes
     get checked.** `prune_scratch_dir` (mkvprune's `--scratch-dir`) puts the temp mux and the AC-3
-    encodes on fast local storage instead of beside the source; here `/mnt/vault/tmp/mkvprune`
+    encodes on fast local storage instead of beside the source; here `/srv/data/tmp/mkvprune`
     (NVMe) is bind-mounted to `/scratch`, off the 91%-full media disk. But `replace._place` cannot
     rename across filesystems: it copies the finished mux back into the *destination* dir as a
     `.mkvprune.part` next to the still-present original, then swaps. So a cross-filesystem staging
