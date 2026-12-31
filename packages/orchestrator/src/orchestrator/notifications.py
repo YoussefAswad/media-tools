@@ -40,6 +40,7 @@ EVENTS = (
     "job-success",
     "job-failed",
     "job-deferred",
+    "episode-clash",
     "library-scan",
     "quota",
     "quota-person",

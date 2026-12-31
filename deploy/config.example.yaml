@@ -50,6 +50,8 @@ notifications:
   job_failed: { once_per: job }
   # a prune deferred for disk space (it retries itself).
   job_deferred: { once_per: job }
+  # a new episode has the same number as another file of the show: Jellyfin hides one of them.
+  episode_clash: { once_per: job }
   library_scan: { priority: 2 }
   quota: {}          # the household crossed a threshold of the plan's limit
   quota_person: {}   # one person's (or one pot's) quota crossed its allocation

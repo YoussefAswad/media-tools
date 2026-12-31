@@ -15,6 +15,7 @@ here.
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,6 +26,7 @@ from mediacore.notify import PRIORITY_FAILURE, PRIORITY_STATUS
 from mediacore.paths import to_local
 from mediacore.probe import probe as _default_probe
 
+from orchestrator.episode_clash import clashes
 from orchestrator.runner import run_mkvprune
 from orchestrator.services import Services
 from orchestrator.steps import (
@@ -97,12 +99,11 @@ class Pipeline:
 
         outcome.final_local_path = ctx.local_path
         self._status_rollup(ctx, outcome)
+        self._warn_clash(ctx)
         return outcome
 
     # --- bookkeeping the steps don't do themselves -----------------------------------
     def _record(self, ctx: JobContext, step: StepResult) -> None:
-        import os
-
         path = ctx.local_path
         mtime = os.path.getmtime(path) if path and os.path.exists(path) else None
         self.services.audit.record(
@@ -133,6 +134,35 @@ class Pipeline:
             body=f"**{step.action}**: {step.result}\n\n{step.detail or step.error or ''}",
             tags=[event.app, tag],
             priority=pri,
+            job_id=ctx.job_id,
+            path=ctx.local_path,
+        )
+
+    def _warn_clash(self, ctx: JobContext) -> None:
+        """Say so when the file ended up under a number the show already uses. Checked last, on
+        the final name: renumbering is what puts most episodes where they belong."""
+        if ctx.event.app != "sonarr":
+            return
+        try:
+            others = clashes(ctx.local_path)
+        except OSError as exc:
+            log.warning("episode clash check failed for %s: %s", ctx.local_path, exc)
+            return
+        if not others:
+            return
+        name = os.path.basename(ctx.local_path)
+        log.warning("%s has the same episode number as %s", name, ", ".join(o.name for o in others))
+        self.services.notify.send(
+            "episode-clash",
+            title=f"{ctx.event.label} - episode number already taken",
+            body="\n".join([
+                f"- new: {name}",
+                *(f"- already there: {o.name}" for o in others),
+                "",
+                "Jellyfin shows them as one episode until one of the files is renamed.",
+            ]),
+            tags=[ctx.event.app, "warning"],
+            priority=PRIORITY_FAILURE,
             job_id=ctx.job_id,
             path=ctx.local_path,
         )

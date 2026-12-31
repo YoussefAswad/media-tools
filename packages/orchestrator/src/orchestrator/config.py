@@ -543,6 +543,8 @@ class NotificationsConfig(BaseModel):
     job_failed: NotifyRule = NotifyRule(once_per="job")
     #: A prune deferred because the disk was too full (it retries on its own).
     job_deferred: NotifyRule = NotifyRule(once_per="job")
+    #: A new episode has the same number as another file of the show, so Jellyfin hides one.
+    episode_clash: NotifyRule = NotifyRule(once_per="job")
     #: A library scan finished (one summary for the whole walk).
     library_scan: NotifyRule = NotifyRule(priority=2)
     #: The household crossed a threshold of the plan's limit.
