@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import socket
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -138,15 +139,26 @@ class DockerStatusClient:
         with ThreadPoolExecutor(max_workers=min(max_workers, len(running))) as ex:
             list(ex.map(_fill, running))
 
-    def image_updates(self, *, max_workers: int = 6) -> list[ImageStatus] | None:
+    def image_updates(
+        self, *, max_workers: int = 6, retry_after: float = 5.0
+    ) -> list[ImageStatus] | None:
         """Ask each container's registry whether its tag has moved, or None if the socket is
         unreachable. The Docker daemon does the asking, so no registry client or login is needed
-        here; private images would need one and come back as ``update=None``."""
+        here; private images would need one and come back as ``update=None``.
+
+        Registries time out now and then, so what failed is asked once more. Not when everything
+        failed: then the connection is down, and the caller tries again later."""
         data = self._json("/containers/json?all=1")
         if not isinstance(data, list):
             return None
         with ThreadPoolExecutor(max_workers=max_workers) as ex:
             out = list(ex.map(self._image_status, data))
+            failed = [n for n, i in enumerate(out) if i.update is None]
+            if 0 < len(failed) < len(out):
+                time.sleep(retry_after)
+                again = ex.map(self._image_status, [data[n] for n in failed])
+                for n, status in zip(failed, again, strict=True):
+                    out[n] = status
         out.sort(key=lambda i: i.name)
         return out
 

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 
-from mediacore.docker_status import DockerStatusClient, _compute_stats
+import pytest
+from mediacore.docker_status import DockerStatusClient, ImageStatus, _compute_stats
 
 _SAMPLE = [
     {"Names": ["/radarr"], "State": "running", "Status": "Up 21 hours"},
@@ -106,7 +107,7 @@ def test_image_updates(monkeypatch) -> None:
 
     client = DockerStatusClient("/nonexistent.sock")
     monkeypatch.setattr(client, "_get", get)
-    got = client.image_updates()
+    got = client.image_updates(retry_after=0)
     assert got is not None
     assert {i.name: i.update for i in got} == {
         "behind": True, "current": False, "pinned": False, "built": False, "private": None
@@ -115,3 +116,36 @@ def test_image_updates(monkeypatch) -> None:
 
     monkeypatch.setattr(client, "_get", lambda path, *, timeout=None: None)
     assert client.image_updates() is None
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [([None, True], True), ([None, None, True], None)],
+    ids=["second try works", "only one more try"],
+)
+def test_image_updates_asks_again_once(monkeypatch, answers, expected) -> None:
+    asked: list[str] = []
+    left = {"flaky": list(answers), "fine": [False]}
+
+    def status(c):
+        asked.append(c["Id"])
+        return ImageStatus(c["Id"], "x", "", "", left[c["Id"]].pop(0))
+
+    client = DockerStatusClient("/nonexistent.sock")
+    monkeypatch.setattr(client, "_json", lambda path: [{"Id": "flaky"}, {"Id": "fine"}])
+    monkeypatch.setattr(client, "_image_status", status)
+    got = client.image_updates(retry_after=0)
+    assert got is not None and {i.name: i.update for i in got} == {"flaky": expected, "fine": False}
+    assert sorted(asked) == ["fine", "flaky", "flaky"]
+
+
+def test_image_updates_does_not_retry_when_nothing_answered(monkeypatch) -> None:
+    asked = []
+    client = DockerStatusClient("/nonexistent.sock")
+    monkeypatch.setattr(client, "_json", lambda path: [{"Id": "a"}, {"Id": "b"}])
+    monkeypatch.setattr(
+        client, "_image_status",
+        lambda c: asked.append(c) or ImageStatus(c["Id"], "x", "", "", None),
+    )
+    client.image_updates(retry_after=0)
+    assert len(asked) == 2
