@@ -77,7 +77,7 @@ unreachable the tab shows a hint and the worker keeps running.
 | **Disks** | nothing (uses paths already mounted) | watch any path the container can `stat`; % or absolute-free thresholds. To watch the host root, bind-mount it (e.g. `- /etc:/hostroot:ro`) and point a watch at it. |
 | **Containers** | `- /var/run/docker.sock:/var/run/docker.sock:ro` + `group_add: ["<docker gid>"]` | up/down + per-container CPU/mem. `docker.watch` limits *alerting* (the list always shows all). |
 | **Updates** | same as Containers, plus `updates.enabled` | which containers have a newer image for their tag; weekly ntfy message (`notifications.updates`). Reports only, never installs. Private images show as unchecked |
-| **System** (CPU/RAM/temps/net) | a reachable **dashdot** container | reads dashdot's REST API — no host access granted to the orchestrator. **dashdot must run `network_mode: host`** for the network widget to read the real NIC (on the bridge it only sees its own interface); then reach it via `host.docker.internal` (`extra_hosts: ["host.docker.internal:host-gateway"]`). |
+| **System** (CPU/RAM/temps/net) | nothing; for network also `- /sys:/hostsys:ro` and `system.sys_path: /hostsys` | reads `/proc` and `/sys`. A container only sees its own network interface in its own `/sys`, so without the mount network shows 0. |
 | **Drives (SMART)** | a **Scrutiny** sidecar (`SYS_RAWIO`/`SYS_ADMIN` + disk devices) | reads Scrutiny's API — the collector holds the raw device access. USB-bridge drives often don't expose SMART. |
 
 Alert rules debounce (`sustain_s`), apply recovery hysteresis (`clear_s`), de-dupe, and throttle

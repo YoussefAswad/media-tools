@@ -214,8 +214,7 @@ monitoring:
     - { path: /data,  label: MASS,  warn_pct: 85, crit_pct: 95, crit_free: 50GB }
     - { path: /state, label: VAULT, warn_pct: 85, crit_pct: 95, crit_free: 20GB }
     # To watch the HOST ROOT (system) disk, bind-mount the host root read-only into the
-    # container first (add `- /:/host:ro` to the media-orchestrator service, as the dashdot
-    # container does) and point a watch at it:
+    # container first (add `- /:/host:ro` to the media-orchestrator service) and point a watch at it:
     # - { path: /host, label: ROOT, warn_pct: 85, crit_pct: 95, crit_free: 5GB }
   # A breach is raised when EITHER the fill % OR the absolute free space crosses its threshold.
   # Any threshold left unset/null is ignored. warn_free/crit_free accept "50GB", "20GiB", etc.
@@ -243,13 +242,12 @@ monitoring:
     sustain_s: 60              # a container must stay down this long before alerting
     clear_s: 0                 # recover as soon as it's back
     cooldown_s: 1800           # min re-notify interval while still down (30m)
-  # Host CPU / RAM / temps / network, read from the dashdot container's REST API (dashdot already
-  # has privileged host access — this avoids granting it to the orchestrator). Reachable by service
-  # name on the compose network.
+  # Host CPU / RAM / temps / network, read from /proc and /sys. Network needs the host's /sys: add
+  # `- /sys:/hostsys:ro` to the service and set sys_path to /hostsys. Without it, network shows 0.
   system:
-    enabled: false             # set true if dashdot is running and reachable
-    url: http://dash:3001      # dashdot's internal address (service name : container port)
-    interval_s: 15             # CPU/RAM/temps/net move fast; cheap (a few small HTTP GETs)
+    enabled: false
+    sys_path: /sys             # /hostsys once the host's /sys is mounted there
+    interval_s: 15             # CPU/RAM/temps/net move fast; cheap (a few small files)
   # Per-device WAN usage, read from the router's own statistics table — the only source that
   # knows how much INTERNET each device in the house used. The host NIC counter is no substitute:
   # measured on this network it is ~99.96% LAN traffic (Samba/Jellyfin), and the router's UPnP

@@ -1,8 +1,7 @@
 {% from "_source_state.html" import panel %}
-{% set off %}System monitoring is off. Enable <code>monitoring.system</code> in Settings
-  (reads the dashdot container's API).{% endset %}
-{% set unreachable %}dashdot is not answering. Check
-  <code>monitoring.system.url</code>.{% endset %}
+{% set off %}System monitoring is off. Enable <code>monitoring.system</code> in Settings.{% endset %}
+{% set unreachable %}The server's own numbers could not be read.
+  The log says why.{% endset %}
 {% call panel(enabled, status, off, unreachable,
               collecting_msg="Reading the server…") %}
 <dl class="facts">

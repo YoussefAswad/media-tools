@@ -27,7 +27,7 @@ class SourceSnapshot:
     replaced rather than mutated, so no lock is needed.
     """
 
-    #: the source's own payload — a list of containers, a dashdot snapshot, drive rows...
+    #: the source's own payload — a list of containers, a system snapshot, drive rows...
     data: Any = None
     #: None = never collected, True = last collection succeeded, False = source unreachable.
     ok: bool | None = None

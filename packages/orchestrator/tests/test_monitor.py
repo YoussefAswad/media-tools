@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mediacore.dashdot import SystemSnapshot
 from mediacore.docker_status import ContainerStatus
+from mediacore.host import SystemSnapshot
 from mediacore.scrutiny import DriveStatus
 from orchestrator.alerts import CRIT, OK, WARN
 from orchestrator.config import AlertRule, DiskWatch, DockerSource
@@ -120,7 +120,7 @@ def test_collect_containers_unreachable() -> None:
     assert samples == [] and evals == [] and containers is None
 
 
-class FakeDashdot:
+class FakeHost:
     def __init__(self, snap) -> None:
         self._snap = snap
 
@@ -146,7 +146,7 @@ def test_collect_system_samples_and_alerts() -> None:
     temp_rule = AlertRule(warn=75, crit=85)
     mem_rule = AlertRule(warn=90, crit=97)
     # mem 15/16 ≈ 94% -> warn; temp 88 -> crit
-    client = FakeDashdot(_snap(cpu_temp=88.0, mem_used=15, mem_total=16))
+    client = FakeHost(_snap(cpu_temp=88.0, mem_used=15, mem_total=16))
     samples, evals, snap = collect_system(client, temp_rule, mem_rule)
     assert snap is not None
     names = {s.name for s in samples}
@@ -157,14 +157,14 @@ def test_collect_system_samples_and_alerts() -> None:
 
 
 def test_collect_system_no_temp_skips_temp_eval() -> None:
-    client = FakeDashdot(_snap(cpu_temp=None))
+    client = FakeHost(_snap(cpu_temp=None))
     _s, evals, _out = collect_system(client, AlertRule(warn=75), AlertRule(warn=90))
     assert "cpu_temp" not in {e.key for e in evals}
     assert "mem" in {e.key for e in evals}
 
 
 def test_collect_system_unreachable() -> None:
-    client = FakeDashdot(None)
+    client = FakeHost(None)
     samples, evals, snap = collect_system(client, AlertRule(), AlertRule())
     assert samples == [] and evals == [] and snap is None
 

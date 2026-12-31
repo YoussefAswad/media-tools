@@ -35,7 +35,7 @@ packages/
                      arr/       ARR client + webhook event parsing + language table
                      policy/    ffprobe-based rules + prune decision (builds mkvprune argv)
                      renumber/  SxxExx planner/executor for seasonal <-> absolute shifts
-                     ntfy, qbit, jellyfin, dashdot, docker_status, scrutiny, router clients
+                     ntfy, qbit, jellyfin, host, docker_status, scrutiny, router clients
   orchestrator/    FastAPI app, job queue+worker, dispatch pipeline, library index, ledger,
                    per-device WAN usage, web UI
 deploy/            Dockerfile, compose fragment, config.example.yaml, README
@@ -292,9 +292,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     worker also runs periodic maintenance (retention prune of jobs+actions >`retention_days`,
     bounded dead-letter auto-revive, quota-usage ntfy alerts) on its own thread between claims.
 
-11. **Monitoring metrics come from other containers, not the orchestrator's own namespace.** The
-    Monitoring tab (`monitoring.*` config) reads external best-effort clients in `mediacore`
-    (`docker_status`, `dashdot`, `scrutiny`). Each is wrapped by a **source** in
+11. **Monitoring metrics come from best-effort clients in `mediacore`.** The Monitoring tab
+    (`monitoring.*` config) reads `host` (the kernel's `/proc` and `/sys`), `docker_status` and
+    `scrutiny`. Each is wrapped by a **source** in
     `orchestrator/monitor/` that declares its own `name`, `enabled` and `interval_s` and knows how
     to `collect()`; the worker loops over `build_sources()` with one generic gate, on a second
     thread (`Worker._monitor`) so readings and alerts carry on through an hours-long prune, and
@@ -305,13 +305,11 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     `_source_state.html` macro turns those three plus "switched off" into the panel preamble.
     **Adding a source** = one class in `orchestrator/monitor/`, one entry in `build_sources()`,
     one config block, one partial. Hard-won gotchas when extending it:
-    - **dashdot on the compose bridge reports its OWN container's network**, not the host NIC — its
-      `network` widget is useless there (CPU/temp/RAM are fine, they come from its `/:/mnt/host`
-      mount). Real host throughput needs dashdot in `network_mode: host`; then it loses its compose
-      DNS name, so **every bridge consumer must switch to `host.docker.internal`** (needs
-      `extra_hosts: ["host.docker.internal:host-gateway"]`) — that's the orchestrator AND the Caddy
-      route (`reverse_proxy host.docker.internal:${DASH_PORT}`, then force-recreate caddy per
-      pitfall 8). `DASHDOT_PORT` sets its host port so the existing URL/route is preserved.
+    - **A container's `/proc` describes the host, its `/sys/class/net` does not.** CPU, memory,
+      uptime and temperature sensors are the host's either way, but network interfaces are those of
+      the namespace `/sys` was mounted in. Hence `/sys:/hostsys:ro` and `system.sys_path`. Mount all
+      of `/sys`: `class/net` holds links into `devices/`, so mounting it alone gives dead links.
+      This replaced the dashdot container on 2026-12-31, a privileged sidecar for six numbers.
     - **The Docker socket is `root:docker` (gid 964 on this host)** — the UID-1000 orchestrator
       needs `group_add: ["<gid>"]` to read `/var/run/docker.sock:ro`. Per-container CPU/mem needs
       the stats API (~1s each) so it's fetched in parallel for running containers only.
@@ -518,7 +516,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     two of them lie:
     - **The host NIC counter is not a WAN proxy.** Over a 3-minute window `enp3s0` moved
       **7.26 GB while the WAN moved ~2.6 MB — 99.96% of it was LAN** (Samba/Jellyfin serving the
-      house). The `net.up`/`net.down` samples the dashdot source already stores must never be
+      house). The `net.up`/`net.down` samples the system source already stores must never be
       wired to a quota.
     - **The router's UPnP `WANCommonInterfaceConfig` counters are fabricated.** A 50 MB download
       moved them 1.59 MB; they tick at a steady ~7 KB/s regardless of real traffic. Its

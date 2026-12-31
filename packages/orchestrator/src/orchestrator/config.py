@@ -90,13 +90,15 @@ class UpdatesSource(BaseModel):
 
 
 class SystemSource(BaseModel):
-    """Host CPU / RAM / temps / network via the dashdot container's REST API. Reads dashdot (which
-    already has privileged host access) instead of granting this container /proc + /sys. Disabled
-    by default; enabling it needs dashdot reachable at ``url`` on the compose network."""
+    """Host CPU / RAM / temps / network, read from /proc and /sys. Disabled by default. Everything
+    but network works without extra access; for that, bind-mount the host's /sys read-only and
+    name it in ``sys_path``."""
 
     enabled: bool = False
-    url: str = "http://dash:3001"
-    #: how often system metrics are polled (seconds). Cheap (a few small HTTP GETs).
+    #: where the host's /sys is mounted. The container's own /sys has the sensors, but only the
+    #: container's network interface.
+    sys_path: str = "/sys"
+    #: how often system metrics are polled (seconds). Cheap (a few small files).
     interval_s: int = 15
 
 
@@ -197,7 +199,7 @@ class MonitoringConfig(BaseModel):
     updates: UpdatesSource = UpdatesSource()
     #: debounce/hysteresis for container alerts (short sustain survives a restart/redeploy).
     container_alert: AlertRule = AlertRule(sustain_s=60, clear_s=0, cooldown_s=1800)
-    #: host system metrics via dashdot (CPU / RAM / temps / network).
+    #: host system metrics (CPU / RAM / temps / network).
     system: SystemSource = SystemSource()
     #: sustained high CPU temperature (°C). Long sustain ignores transient encode/prune spikes.
     cpu_temp_alert: AlertRule = AlertRule(warn=75, crit=85, sustain_s=300, clear_s=120)

@@ -1,8 +1,8 @@
-"""Host CPU / RAM / temps / network, read from the dashdot container's REST API."""
+"""Host CPU / RAM / temps / network, read from /proc and /sys."""
 
 from __future__ import annotations
 
-from mediacore.dashdot import DashdotClient, SystemSnapshot
+from mediacore.host import HostClient, SystemSnapshot
 
 from orchestrator.alerts import Evaluation
 from orchestrator.config import AlertRule, MonitoringConfig
@@ -11,7 +11,7 @@ from orchestrator.monitor.base import Collected, scalar_severity
 
 
 def collect_system(
-    client: DashdotClient, temp_rule: AlertRule, mem_rule: AlertRule
+    client: HostClient, temp_rule: AlertRule, mem_rule: AlertRule
 ) -> tuple[list[Sample], list[Evaluation], SystemSnapshot | None]:
     """Alerts on sustained CPU temperature and memory usage; CPU load and network are recorded
     and displayed only — load spikes during a transcode or prune are normal, not alert-worthy."""
@@ -58,7 +58,7 @@ class SystemMonitor:
 
     def __init__(self, mon: MonitoringConfig) -> None:
         self.mon = mon
-        self.client = DashdotClient(mon.system.url) if mon.system.enabled else None
+        self.client = HostClient(mon.system.sys_path) if mon.system.enabled else None
 
     @property
     def enabled(self) -> bool:
