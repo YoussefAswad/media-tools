@@ -105,7 +105,8 @@ class AlertEvent:
 
 
 class Channel(Protocol):
-    def send(self, event: AlertEvent) -> None: ...
+    def send(self, event: AlertEvent) -> bool:
+        """Whether the event is dealt with. False means try again later."""
 
 
 class InAppChannel:
@@ -114,12 +115,13 @@ class InAppChannel:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
 
-    def send(self, event: AlertEvent) -> None:
+    def send(self, event: AlertEvent) -> bool:
         self.db.execute(
             "INSERT INTO alert_events (ts, key, label, severity, detail, kind) VALUES (?,?,?,?,?,?)",
             (_iso(_now()), event.key, event.label, event.severity, event.detail, event.kind),
         )
         self.db.commit()
+        return True
 
 
 class NtfyChannel:
@@ -140,14 +142,16 @@ class NtfyChannel:
         self.notify = notify
         self.topic = topic
 
-    def send(self, event: AlertEvent) -> None:
+    def send(self, event: AlertEvent) -> bool:
+        if not self.notify.enabled("monitoring"):
+            return True  # switched off, which is not a failure to retry
         recovered = event.severity == OK
         title = (
             f"{event.label} - recovered"
             if recovered
             else f"{event.label} - {event.severity.upper()}"
         )
-        self.notify.send(
+        return self.notify.send(
             "monitoring",
             title=title,
             body=event.detail or title,
@@ -170,6 +174,8 @@ class AlertEngine:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
         self._lock = threading.Lock()
+        #: (channel, alert key) -> the latest event that channel failed to deliver.
+        self._undelivered: dict[tuple[str, str], AlertEvent] = {}
         with self._lock:
             self.db.executescript(_SCHEMA)
             self.db.commit()
@@ -180,6 +186,7 @@ class AlertEngine:
 
         Skips rules with ``enabled=False`` (a disabled rule stops firing but keeps its stored
         state, so re-enabling doesn't replay stale breaches)."""
+        self._retry_undelivered(channels)
         for ev in evals:
             if not ev.rule.enabled:
                 continue
@@ -281,10 +288,30 @@ class AlertEngine:
 
     def _dispatch(self, event: AlertEvent, channels: list[Channel]) -> None:
         for ch in channels:
-            try:
-                ch.send(event)
-            except Exception as exc:  # a broken channel must not block the others
-                log.warning("alert channel %s failed: %s", type(ch).__name__, exc)
+            self._deliver(event, ch)
+
+    def _deliver(self, event: AlertEvent, ch: Channel) -> bool:
+        name = type(ch).__name__
+        try:
+            sent = ch.send(event)
+        except Exception as exc:  # a broken channel must not block the others
+            log.warning("alert channel %s failed: %s", name, exc)
+            sent = False
+        if sent:
+            self._undelivered.pop((name, event.key), None)
+        else:
+            self._undelivered[(name, event.key)] = event
+        return sent
+
+    def _retry_undelivered(self, channels: list[Channel]) -> None:
+        """Send again what a channel could not deliver, only the latest per alert: ntfy being down
+        delays an alert instead of losing it. Kept in memory, so a restart does drop these."""
+        for ch in channels:
+            name = type(ch).__name__
+            for channel, key in list(self._undelivered):
+                # one failure is enough to know the channel is still down
+                if channel == name and not self._deliver(self._undelivered[(channel, key)], ch):
+                    break
 
     # --- reads (UI) -----------------------------------------------------------------
     def active(self) -> list[ActiveAlert]:

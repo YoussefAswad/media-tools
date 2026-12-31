@@ -373,3 +373,38 @@ def test_vacuum_only_when_much_of_the_file_is_free(tmp_path) -> None:
     assert pages() < before / 2
     wal = tmp_path / "state" / "orchestrator.db-wal"
     assert not wal.exists() or wal.stat().st_size == 0
+
+
+def test_a_quota_alert_ntfy_could_not_deliver_is_sent_later(tmp_path):
+    from orchestrator.config import OrchestratorConfig
+
+    cfg = OrchestratorConfig()
+    cfg.quotas.people = {"zoe": {}}  # type: ignore[assignment]
+    cfg.quotas.quotas = {"zoe": {"allocation": "1000"}}  # type: ignore[assignment]
+    cfg.quotas.devices = {"PC-200": "zoe"}
+    services = build_test_services(tmp_path, cfg)
+    services.quota_periods.add(start_date="2020-01-01", limit_bytes=1000)
+    _wan(services, "PC-200", 900)
+    services.notifier = types.SimpleNamespace(send=lambda msg: False)
+    w = Worker(services)
+    w._check_quota()
+    assert services.quota_periods.latest().alerted_pct == 0
+    assert services.quota_periods.alerted_quotas(1) == {}
+    services.notifier = FakeNotifier()
+    w._check_quota()
+    assert sorted(services.notifier.titles) == ["Household quota 90% used", "Zoe quota 90% used"]
+
+
+def test_a_failing_maintenance_step_is_logged_and_does_not_stop_the_rest(tmp_path, caplog):
+    services = build_test_services(tmp_path)
+    w = Worker(services)
+    ran = []
+
+    def _prune_retention():
+        raise RuntimeError("disk I/O error")
+
+    w._prune_retention = _prune_retention  # type: ignore[method-assign]
+    w._check_quota = lambda: ran.append("quota")  # type: ignore[method-assign]
+    w._maybe_maintain()
+    assert ran == ["quota"]
+    assert "_prune_retention failed: disk I/O error" in caplog.text

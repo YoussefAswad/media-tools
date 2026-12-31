@@ -24,9 +24,12 @@ class Clock:
 class Capture:
     def __init__(self) -> None:
         self.events: list = []
+        self.up = True
 
-    def send(self, event) -> None:
-        self.events.append(event)
+    def send(self, event) -> bool:
+        if self.up:
+            self.events.append(event)
+        return self.up
 
 
 def _engine(tmp_path, monkeypatch) -> tuple[AlertEngine, Clock]:
@@ -144,3 +147,41 @@ def test_inapp_channel_logs_and_active_read(tmp_path, monkeypatch) -> None:
     assert active[0].label == "D"
     rows = eng.db.execute("SELECT COUNT(*) c FROM alert_events").fetchone()
     assert rows["c"] == 1
+
+
+def test_an_alert_the_channel_could_not_deliver_is_sent_later(tmp_path, monkeypatch) -> None:
+    eng, clock = _engine(tmp_path, monkeypatch)
+    cap = Capture()
+    cap.up = False
+    eng.evaluate([_ev(CRIT)], [cap])
+    clock.advance(130)
+    eng.evaluate([_ev(CRIT)], [cap])  # fires, but the channel is down
+    assert cap.events == []
+    cap.up = True
+    eng.evaluate([], [cap])  # any later round, long before the reminder is due
+    assert [(e.severity, e.kind) for e in cap.events] == [(CRIT, "alert")]
+    eng.evaluate([], [cap])
+    assert len(cap.events) == 1
+
+
+def test_only_the_latest_undelivered_event_is_kept(tmp_path, monkeypatch) -> None:
+    eng, clock = _engine(tmp_path, monkeypatch)
+    cap = Capture()
+    cap.up = False
+    for severity in (CRIT, CRIT, OK, OK):
+        eng.evaluate([_ev(severity)], [cap])
+        clock.advance(130)
+    cap.up = True
+    eng.evaluate([], [cap])
+    assert [e.kind for e in cap.events] == ["recovery"]
+
+
+def test_a_switched_off_notification_is_not_retried(tmp_path) -> None:
+    from conftest import FakeNotifier, build_test_services
+    from orchestrator.alerts import AlertEvent, NtfyChannel
+
+    services = build_test_services(tmp_path)
+    services.notifier = FakeNotifier()
+    services.config.notifications.enabled = False
+    assert NtfyChannel(services.notify).send(AlertEvent("k", "L", CRIT, "d", "alert")) is True
+    assert services.notifier.sent == []

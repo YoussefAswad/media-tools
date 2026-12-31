@@ -316,6 +316,10 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     - **The Docker socket is `root:docker` (gid 964 on this host)** — the UID-1000 orchestrator
       needs `group_add: ["<gid>"]` to read `/var/run/docker.sock:ro`. Per-container CPU/mem needs
       the stats API (~1s each) so it's fetched in parallel for running containers only.
+    - **Missing is critical, not skipped.** An unreadable disk and a watched container that no
+      longer exists both raise an alert; both used to be left out of the round, so nothing was
+      ever sent. A hung USB drive blocks `statvfs` for good, so `read_disk` gives up after 10 s on
+      a thread of its own: without that, the drive takes every other alert down with it.
     - **Scrutiny's `/api/summary` nests devices under `data.summary.<wwn>`** (one level deeper than
       its docs imply). **USB-bridge drives (e.g. Seagate Expansion) usually don't expose SMART** —
       the internal NVMe/SATA disks do; don't expect the USB media disk to appear.
@@ -323,8 +327,10 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
       Ryzen 7 5800H's Tctl sensor idles ~82-86°C, so the default 75/85 CPU-temp thresholds page
       constantly; this host runs 92/97. The alert engine (`orchestrator/alerts.py`) debounces
       (`sustain_s`), applies recovery hysteresis (`clear_s`), de-dupes, and throttles reminders
-      (`cooldown_s`) — a config file edited on disk is **not** hot-reloaded (only the Config-tab
-      save calls `reload_config`); a direct edit needs a container restart/recreate.
+      (`cooldown_s`). What ntfy could not take is kept (latest per alert, in memory) and sent on a
+      later round, and a quota's high-water mark only moves once its message is delivered. A
+      config file edited on disk is **not** hot-reloaded (only the Config-tab save calls
+      `reload_config`); a direct edit needs a container restart/recreate.
 
 12. **The library index is cheap to refresh but expensive to build, and it can lie about
     itself.** A scan costs one mkvmerge + a few ffprobe calls *per file* and runs on the single

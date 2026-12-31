@@ -63,7 +63,8 @@ def test_disk_severity_free_thresholds() -> None:
 
 def test_collect_disks_shapes(tmp_path) -> None:
     disks = [DiskWatch(path=tmp_path, label="TMP")]
-    samples, evals = collect_disks(disks, AlertRule())
+    samples, evals, reports = collect_disks(disks, AlertRule())
+    assert [r.label for r in reports] == ["TMP"]
     names = {s.name for s in samples}
     assert names == {
         f"disk.used:{tmp_path}",
@@ -76,14 +77,47 @@ def test_collect_disks_shapes(tmp_path) -> None:
     assert evals[0].label == "TMP"
 
 
-def test_collect_disks_skips_unreadable(tmp_path) -> None:
+def test_an_unreadable_disk_is_critical(tmp_path) -> None:
     disks = [
         DiskWatch(path=tmp_path, label="OK"),
         DiskWatch(path=Path("/no/such/mount/xyz"), label="GONE"),
     ]
-    _samples, evals = collect_disks(disks, AlertRule())
-    assert len(evals) == 1  # the missing one is skipped, not fatal
-    assert evals[0].label == "OK"
+    samples, evals, reports = collect_disks(disks, AlertRule())
+    assert [(e.key, e.severity) for e in evals] == [
+        (f"disk:{tmp_path}", evals[0].severity),
+        ("disk:/no/such/mount/xyz", CRIT),
+    ]
+    assert not [s for s in samples if "/no/such" in s.name]
+    assert [r.label for r in reports] == ["OK"]
+
+
+def test_a_hung_disk_counts_as_unreadable_and_leaves_one_thread(monkeypatch) -> None:
+    import threading
+    import types
+
+    import orchestrator.monitor.disk as disk
+
+    release, calls = threading.Event(), []
+
+    def hang(path):
+        calls.append(path)
+        release.wait(10)
+        raise OSError("gone")
+
+    monkeypatch.setattr(disk, "PROBE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(disk.shutil, "disk_usage", hang)
+    watch = DiskWatch(path="/hung", label="HUNG")
+    try:
+        assert read_disk(watch) is None
+        assert read_disk(watch) is None
+        assert calls == ["/hung"]  # the second call waited on the first
+    finally:
+        release.set()
+    disk._probes["/hung"].join(5)
+    monkeypatch.undo()
+    monkeypatch.setattr(disk.shutil, "disk_usage", lambda p: types.SimpleNamespace(
+        total=100, used=10, free=90))
+    assert read_disk(watch) is not None  # answers again once the drive does
 
 
 def test_container_severity() -> None:
@@ -112,6 +146,12 @@ def test_collect_containers_empty_watch_evaluates_all() -> None:
     docker = FakeDocker([_cs("a"), _cs("b", state="exited")])
     _s, evals, _c = collect_containers(docker, DockerSource(enabled=True), AlertRule())
     assert {e.key for e in evals} == {"container:a", "container:b"}
+
+
+def test_a_watched_container_that_is_gone_is_critical() -> None:
+    cfg = DockerSource(enabled=True, watch=["radarr", "gone"])
+    _s, evals, _c = collect_containers(FakeDocker([_cs("radarr")]), cfg, AlertRule())
+    assert {e.key: e.severity for e in evals} == {"container:radarr": OK, "container:gone": CRIT}
 
 
 def test_collect_containers_unreachable() -> None:
@@ -388,6 +428,7 @@ def test_a_drive_alert_follows_the_drive_not_its_name(tmp_path) -> None:
 
         def send(self, e):
             self.sent.append((e.label, e.kind))
+            return True
 
     ch = Ch()
 

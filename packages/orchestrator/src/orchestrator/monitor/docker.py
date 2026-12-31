@@ -23,7 +23,8 @@ def collect_containers(
     client: DockerStatusClient, cfg: DockerSource, rule: AlertRule
 ) -> tuple[list[Sample], list[Evaluation], list[ContainerStatus] | None]:
     """Poll container state. ``containers`` is None when the socket is unreachable (best-effort,
-    no alert). Alerting is limited to ``cfg.watch`` (all containers when the list is empty)."""
+    no alert). Alerting is limited to ``cfg.watch`` (all containers when the list is empty), and a
+    watched container that no longer exists counts as down."""
     containers = client.containers()
     if containers is None:
         return [], [], None
@@ -44,6 +45,16 @@ def collect_containers(
                 label=c.name,
                 severity=_container_severity(c),
                 detail=detail,
+                rule=rule,
+            )
+        )
+    for name in sorted(watch - {c.name for c in containers}):
+        evals.append(
+            Evaluation(
+                key=f"container:{name}",
+                label=name,
+                severity=CRIT,
+                detail=f"{name}: no container with this name",
                 rule=rule,
             )
         )

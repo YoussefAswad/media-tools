@@ -1,9 +1,11 @@
 # Orchestrator image: FastAPI webhook service + worker, with mkvtoolnix + ffmpeg on PATH so
-# the pruning step (mkvprune) can run. Built from the workspace source (mkvprune is not on PyPI).
+# the pruning step (mkvprune) can run, and tzdata-legacy for a TZ like EET, which Debian moved out
+# of tzdata: a zone that isn't there silently means UTC.
+# Built from the workspace source (mkvprune is not on PyPI).
 FROM python:3.12-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends mkvtoolnix ffmpeg \
+    && apt-get install -y --no-install-recommends mkvtoolnix ffmpeg tzdata tzdata-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # uv for a reproducible, frozen install of the whole workspace.

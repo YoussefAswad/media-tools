@@ -7,7 +7,6 @@ this one, because a job can run for hours; the shared connection serializes the 
 
 from __future__ import annotations
 
-import contextlib
 import datetime as _dt
 import logging
 import threading
@@ -181,17 +180,29 @@ class Worker(threading.Thread):
         if now - self._last_maintenance < cfg.worker.maintenance_interval_s:
             return
         self._last_maintenance = now
-        with contextlib.suppress(Exception):
-            self._maintain()
+        self._maintain()
 
     def _maintain(self) -> None:
-        cfg = self.services.config
-        q = self.services.queue
+        """Run every maintenance step. Each is on its own: one that fails is logged and must not
+        keep the others, quota alerts among them, from running."""
+        for step in (
+            self._prune_retention,
+            self._revive_dead,
+            self._check_quota,  # one ntfy per usage threshold crossed this quota period
+            self._check_wan_reconcile,  # yesterday's record against the router's sampled rate
+            self._check_updates,  # weekly list of containers with a newer image
+        ):
+            try:
+                step()
+            except Exception as exc:
+                log.exception("maintenance step %s failed: %s", step.__name__, exc)
 
-        # 1. retention: trim finished jobs + old audit rows (JSONL kept as source of truth) and
-        #    old metric samples (their own retention window).
+    def _prune_retention(self) -> None:
+        """Trim finished jobs + old audit rows (JSONL kept as source of truth) and old metric
+        samples (their own retention window)."""
+        cfg = self.services.config
         removed = (
-            q.prune_old(cfg.worker.retention_days)
+            self.services.queue.prune_old(cfg.worker.retention_days)
             + self.services.audit.prune_old(cfg.worker.retention_days)
             + self.services.metrics.prune_old(cfg.monitoring.retention_days)
             + self.services.metrics.compact(cfg.monitoring.raw_days)
@@ -202,27 +213,20 @@ class Worker(threading.Thread):
             log.info("retention pruned %d old rows", removed)
             self._maybe_vacuum()
 
-        # 2. dead-letter revive: give transient-cause deaths one more spaced-out chance.
-        revived = q.revive_dead(
-            cooldown_s=cfg.worker.dead_revive_cooldown_s, max_revives=cfg.worker.dead_revive_max
+    def _revive_dead(self) -> None:
+        """Give transient-cause deaths one more spaced-out chance."""
+        cfg = self.services.config.worker
+        revived = self.services.queue.revive_dead(
+            cooldown_s=cfg.dead_revive_cooldown_s, max_revives=cfg.dead_revive_max
         )
         if revived:
             log.info("auto-revived %d dead job(s)", revived)
-
-        # 3. quota alert: one ntfy per usage threshold crossed this quota period.
-        self._check_quota()
-
-        # 4. WAN reconciliation: yesterday's recorded total against the router's sampled rate.
-        self._check_wan_reconcile()
-
-        # 5. weekly list of containers with a newer image.
-        self._check_updates()
 
     def _maybe_vacuum(self) -> None:
         """Give space back once a quarter of the file is unused. Less than that is reused by new
         rows, and rewriting the whole file daily made every backup of it start from scratch."""
         db = self.services.db
-        with contextlib.suppress(Exception):
+        try:
             free = db.execute("PRAGMA freelist_count").fetchone()[0]
             if free * 4 < db.execute("PRAGMA page_count").fetchone()[0]:
                 return
@@ -230,6 +234,8 @@ class Worker(threading.Thread):
             db.execute("VACUUM")
             # VACUUM writes the new file through the WAL, which otherwise stays that large
             db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception as exc:
+            log.warning("vacuum failed: %s", exc)
 
     def _check_quota(self) -> None:
         """Alert on the household's plan, and on any quota that has an allocation.
@@ -241,9 +247,9 @@ class Worker(threading.Thread):
         is a record of downloads; the link is what a quota is about.
 
         Thresholds fire once each per period: the household's high-water mark lives on the period
-        row, each quota's in ``quota_alerts``. A quota with no allocation raises nothing — it is
-        tracked, not bounded, and inventing a threshold for it would page about a pot whose size
-        nobody has decided.
+        row, each quota's in ``quota_alerts``, and only moves once the alert is delivered. A quota
+        with no allocation raises nothing — it is tracked, not bounded, and inventing a threshold
+        for it would page about a pot whose size nobody has decided.
         """
         cfg = self.services.config
         periods = self.services.quota_periods
@@ -256,14 +262,13 @@ class Worker(threading.Thread):
 
         if period.limit_bytes > 0:
             level = self._crossed(result.household, period.limit_bytes, pcts, period.alerted_pct)
-            if level is not None:
-                self._send_quota_alert(
-                    name="Household",
-                    used=result.household,
-                    limit=period.limit_bytes,
-                    since=_since(period),
-                    event="quota",
-                )
+            if level is not None and self._send_quota_alert(
+                name="Household",
+                used=result.household,
+                limit=period.limit_bytes,
+                since=_since(period),
+                event="quota",
+            ):
                 periods.set_alerted(period.id, level)
 
         already = periods.alerted_quotas(period.id)
@@ -275,14 +280,14 @@ class Worker(threading.Thread):
             )
             if level is None:
                 continue
-            self._send_quota_alert(
+            if self._send_quota_alert(
                 name=quota.label,
                 used=quota.used,
                 limit=quota.allocation,
                 since=_since(period),
                 event="quota-person",
-            )
-            periods.set_quota_alerted(period.id, quota.key, level)
+            ):
+                periods.set_quota_alerted(period.id, quota.key, level)
 
     def _check_wan_reconcile(self, now: _dt.datetime | None = None) -> None:
         """Once a day, hold yesterday's ``wan_usage`` total against the ``metrics`` samples.
@@ -326,7 +331,7 @@ class Worker(threading.Thread):
         )
         direction = "over" if check.ratio > 1 else "under"
         # ASCII only: ntfy header text is latin-1.
-        self.services.notify.send(
+        sent = self.services.notify.send(
             "wan-reconcile",
             title=f"WAN usage for {day} looks {direction}-counted",
             body=(
@@ -337,6 +342,8 @@ class Worker(threading.Thread):
             tags=["warning", "bar_chart"],
             priority=PRIORITY_STATUS,
         )
+        if not sent and self.services.notify.enabled("wan-reconcile"):
+            q.set_meta(WAN_RECONCILED_KEY, "")  # ntfy is down: check again next time
 
     def _check_updates(self, now: _dt.datetime | None = None) -> None:
         """Once a week, say which containers have an update. Waits for a successful check, and
@@ -379,11 +386,14 @@ class Worker(threading.Thread):
 
     def _send_quota_alert(
         self, *, name: str, used: int, limit: int, since: str, event: str
-    ) -> None:
+    ) -> bool:
+        """Whether it was delivered, or is switched off and so has nothing to deliver."""
+        if not self.services.notify.enabled(event):
+            return True
         pct = round(used / limit * 100) if limit else 0
         over = used > limit
         # ASCII hyphen deliberately: ntfy header text is latin-1, and an em dash arrives as "?".
-        self.services.notify.send(
+        return self.services.notify.send(
             event,
             title=f"{name} quota {pct}% used",
             body=(

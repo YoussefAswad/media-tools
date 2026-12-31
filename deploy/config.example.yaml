@@ -219,6 +219,7 @@ monitoring:
     # - { path: /host, label: ROOT, warn_pct: 85, crit_pct: 95, crit_free: 5GB }
   # A breach is raised when EITHER the fill % OR the absolute free space crosses its threshold.
   # Any threshold left unset/null is ignored. warn_free/crit_free accept "50GB", "20GiB", etc.
+  # A disk that can't be read (unplugged, hung) is critical too.
   disk_alert:                  # debounce/hysteresis (disks creep, so long holds avoid flapping)
     sustain_s: 120             # breach must persist this long before alerting
     clear_s: 300               # recovery must hold this long before "back to normal"
@@ -231,7 +232,8 @@ monitoring:
     socket: /var/run/docker.sock
     interval_s: 30             # how often container state + stats are polled
     stats: true                # also collect per-container CPU % and memory (adds ~1-2s per poll)
-    watch: []                  # names to alert on when down/unhealthy; [] = every container seen
+    watch: []                  # names to alert on when down/unhealthy; [] = every container seen.
+                               # A name listed here that doesn't exist counts as down.
   # Newer images for the running containers, over the same socket (needs docker.enabled). Only
   # reports: a note on the System tab and one weekly message. It never installs anything.
   updates:
