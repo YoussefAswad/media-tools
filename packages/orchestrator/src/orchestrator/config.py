@@ -183,7 +183,10 @@ class MonitoringConfig(BaseModel):
     enabled: bool = True
     #: how often disk usage is sampled (seconds). Cheap (one statvfs per path).
     disk_interval_s: int = 30
-    #: delete metric samples older than this many days (0 = keep forever).
+    #: keep every sample for this many whole days, hourly averages after that. The daily WAN check
+    #: needs all of yesterday's, hence the minimum.
+    raw_days: int = Field(default=2, ge=2)
+    #: delete metrics older than this many days (0 = keep the hourly averages forever).
     retention_days: int = 30
     disks: list[DiskWatch] = Field(
         default_factory=lambda: [

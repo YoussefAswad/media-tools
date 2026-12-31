@@ -100,10 +100,10 @@ def container_row(c, watch: set[str], updates: set[tuple[str, str]] = frozenset(
 def disk_growth(services, rep, *, iec: bool = False) -> tuple[str | None, str | None]:
     """Estimate fill rate (bytes/day) and time-to-full from the last 7d of ``disk.used`` samples.
     Returns human strings, or (None, None) when there isn't enough history / it isn't growing."""
-    series = services.metrics.series(f"disk.used:{rep.path}", since_days=7)
-    if len(series) < 2:
+    span = services.metrics.span(f"disk.used:{rep.path}", since_days=7)
+    if span is None:
         return None, None
-    (t0, v0), (t1, v1) = series[0], series[-1]
+    (t0, v0), (t1, v1) = span
     try:
         span_days = (
             datetime.fromisoformat(t1) - datetime.fromisoformat(t0)

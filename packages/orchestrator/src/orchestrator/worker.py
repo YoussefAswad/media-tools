@@ -194,6 +194,7 @@ class Worker(threading.Thread):
             q.prune_old(cfg.worker.retention_days)
             + self.services.audit.prune_old(cfg.worker.retention_days)
             + self.services.metrics.prune_old(cfg.monitoring.retention_days)
+            + self.services.metrics.compact(cfg.monitoring.raw_days)
             + self.services.alerts.prune_old(cfg.monitoring.retention_days)
             + self.services.notify.prune_old(cfg.worker.retention_days)
         )
@@ -218,14 +219,17 @@ class Worker(threading.Thread):
         self._check_updates()
 
     def _maybe_vacuum(self) -> None:
-        """VACUUM at most once per day (gated by a meta timestamp) to reclaim pruned space."""
-        today = time.strftime("%Y-%m-%d", time.gmtime())
-        if self.services.queue.get_meta("last_vacuum") == today:
-            return
+        """Give space back once a quarter of the file is unused. Less than that is reused by new
+        rows, and rewriting the whole file daily made every backup of it start from scratch."""
+        db = self.services.db
         with contextlib.suppress(Exception):
-            self.services.db.commit()
-            self.services.db.execute("VACUUM")
-            self.services.queue.set_meta("last_vacuum", today)
+            free = db.execute("PRAGMA freelist_count").fetchone()[0]
+            if free * 4 < db.execute("PRAGMA page_count").fetchone()[0]:
+                return
+            db.commit()
+            db.execute("VACUUM")
+            # VACUUM writes the new file through the WAL, which otherwise stays that large
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def _check_quota(self) -> None:
         """Alert on the household's plan, and on any quota that has an allocation.

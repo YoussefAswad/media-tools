@@ -194,7 +194,7 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   somebody else's older db. **Any `NOT NULL` column MUST carry a `DEFAULT`** — SQLite accepts a
   bare `NOT NULL` on an *empty* table and rejects it on a populated one, so the mistake passes in
   dev/CI and fails at startup in production. `test_db.py` asserts this across every map.
-  Small runtime key/values (e.g. the durable pause flag, last-vacuum date) live in the `meta`
+  Small runtime key/values (e.g. the durable pause flag, last WAN check) live in the `meta`
   table via `JobQueue.get_meta/set_meta`.
 
 ## Deploy
@@ -303,6 +303,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     on a partial that polls every 5s. Read it via `services.snapshot(name)`, whose `ok` is
     `None` = never collected / `True` = fine / `False` = unreachable; the shared
     `_source_state.html` macro turns those three plus "switched off" into the panel preamble.
+    **Old samples become hourly rows.** `metrics` holds every reading for `monitoring.raw_days`,
+    `metrics_hourly` (avg, max, n) the rest of `retention_days`. A check done by hand on an older
+    day therefore sums `avg * n` from `metrics_hourly`.
     **Adding a source** = one class in `orchestrator/monitor/`, one entry in `build_sources()`,
     one config block, one partial. Hard-won gotchas when extending it:
     - **A container's `/proc` describes the host, its `/sys/class/net` does not.** CPU, memory,

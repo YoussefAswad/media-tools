@@ -209,7 +209,8 @@ quotas:
 monitoring:
   enabled: true
   disk_interval_s: 30          # how often disks are sampled (cheap: one statvfs per path)
-  retention_days: 30           # drop metric samples older than this (0 = keep forever)
+  raw_days: 2                  # keep every sample this long, hourly averages after that (min 2)
+  retention_days: 30           # drop metrics older than this (0 = keep the averages forever)
   disks:
     - { path: /data,  label: MASS,  warn_pct: 85, crit_pct: 95, crit_free: 50GB }
     - { path: /state, label: VAULT, warn_pct: 85, crit_pct: 95, crit_free: 20GB }

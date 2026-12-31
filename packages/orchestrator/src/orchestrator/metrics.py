@@ -1,8 +1,10 @@
 """Metric time-series store — a generic (ts, name, value) table on the shared SQLite connection.
 
 Names are namespaced ``domain.field:instance`` strings, e.g. ``disk.used:/data`` or
-``disk.pct:/state``. Samples are written by the worker's collection step and read back by the
-monitoring UI for current values and growth trends. Lives on the same ``_SerializedConnection``
+``disk.pct:/state``. Samples are written by the worker's collection step and read back for the disk
+growth estimate and the daily WAN check. Whole days older than ``raw_days`` are folded into
+``metrics_hourly`` (:meth:`Metrics.compact`): every reading for 30 days came to 2.3 million rows and
+237 MB that nothing looked at. Lives on the same ``_SerializedConnection``
 as jobs/actions/downloads (see :func:`mediacore.audit.open_db`), so all access is serialized.
 """
 
@@ -21,6 +23,14 @@ CREATE TABLE IF NOT EXISTS metrics (
     value REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_metrics_name_ts ON metrics(name, ts);
+CREATE TABLE IF NOT EXISTS metrics_hourly (
+    name TEXT NOT NULL,
+    hour TEXT NOT NULL,      -- UTC, YYYY-MM-DDTHH
+    avg  REAL NOT NULL,
+    max  REAL NOT NULL,
+    n    INTEGER NOT NULL,   -- samples in the hour; avg * n is their sum
+    PRIMARY KEY (name, hour)
+) WITHOUT ROWID;
 """
 
 
@@ -70,31 +80,28 @@ class Metrics:
         ).fetchone()
         return (r["ts"], r["value"]) if r else None
 
-    def series(
-        self, name: str, *, since_days: float, end: str | None = None
-    ) -> list[tuple[str, float]]:
-        """Raw (ts, value) samples for ``name`` within the last ``since_days``, ascending."""
-        params: list = [name, _iso_ago(since_days)]
-        sql = "SELECT ts, value FROM metrics WHERE name=? AND ts>=?"
-        if end:
-            sql += " AND ts<=?"
-            params.append(end)
-        sql += " ORDER BY ts ASC"
-        return [(r["ts"], r["value"]) for r in self.db.execute(sql, params).fetchall()]
-
-    def daily_max(self, name: str, *, since_days: float) -> list[tuple[str, float]]:
-        """(YYYY-MM-DD, max value that day) for ``name`` — a compact sparkline series. MAX (not
-        AVG) so a disk-usage trend reflects each day's peak fill."""
-        day = "substr(ts, 1, 10)"
-        rows = self.db.execute(
-            f"SELECT {day} d, MAX(value) v FROM metrics WHERE name=? AND ts>=? "
-            f"GROUP BY {day} ORDER BY d ASC",
-            (name, _iso_ago(since_days)),
-        ).fetchall()
-        return [(r["d"], r["v"]) for r in rows]
+    def span(
+        self, name: str, *, since_days: float
+    ) -> tuple[tuple[str, float], tuple[str, float]] | None:
+        """The first and the last (ts, value) of ``name`` within the last ``since_days``, or None
+        if there is nothing. An hourly average stands for the middle of its hour."""
+        since = _iso_ago(since_days)
+        last = self.latest(name)
+        if last is None or last[0] < since:
+            return None
+        first = self.db.execute(
+            "SELECT hour || ':30:00+00:00' ts, avg value FROM metrics_hourly "
+            "WHERE name=? AND hour>=? ORDER BY hour LIMIT 1",
+            (name, since[:13]),
+        ).fetchone() or self.db.execute(
+            "SELECT ts, value FROM metrics WHERE name=? AND ts>=? ORDER BY ts, id LIMIT 1",
+            (name, since),
+        ).fetchone()
+        return (first["ts"], first["value"]), last
 
     def day_sum(self, name: str, day: str) -> tuple[float, int]:
         """(sum of values, number of samples) for ``name`` over one UTC day ``YYYY-MM-DD``.
+        Only for days whose raw samples are still there, so yesterday is always fine.
 
         The count is returned beside the sum because a sum over a day with gaps in it is not a
         day's worth of anything — the caller decides whether there is enough coverage to trust it.
@@ -107,11 +114,40 @@ class Metrics:
         ).fetchone()
         return float(r["s"]), int(r["n"])
 
+    def compact(self, raw_days: int) -> int:
+        """Fold whole UTC days older than ``raw_days`` into hourly rows. Returns raw rows removed.
+
+        One day at a time, so the shared connection is never held for long. The hourly rows are
+        computed from the raw ones and *replace* what is there, so a crash before the delete just
+        means the day is done again.
+        """
+        cutoff = _dt.datetime.now(_dt.UTC).date() - _dt.timedelta(days=raw_days)
+        removed = 0
+        while True:
+            oldest = self.db.execute("SELECT MIN(ts) t FROM metrics").fetchone()["t"]
+            if oldest is None or oldest[:10] >= cutoff.isoformat():
+                return removed
+            day = oldest[:10]
+            nxt = (_dt.date.fromisoformat(day) + _dt.timedelta(days=1)).isoformat()
+            with self._lock:
+                self.db.execute(
+                    "INSERT OR REPLACE INTO metrics_hourly (name, hour, avg, max, n) "
+                    "SELECT name, substr(ts, 1, 13) h, AVG(value), MAX(value), COUNT(*) "
+                    "FROM metrics WHERE ts>=? AND ts<? GROUP BY name, h",
+                    (day, nxt),
+                )
+                cur = self.db.execute("DELETE FROM metrics WHERE ts>=? AND ts<?", (day, nxt))
+                self.db.commit()
+            removed += cur.rowcount
+
     def prune_old(self, days: int) -> int:
-        """Delete samples older than ``days``. Returns rows removed; non-positive disables."""
+        """Delete samples and hourly rows older than ``days``. Returns rows removed; non-positive
+        disables."""
         if days <= 0:
             return 0
+        ago = _iso_ago(days)
         with self._lock:
-            cur = self.db.execute("DELETE FROM metrics WHERE ts<=?", (_iso_ago(days),))
+            raw = self.db.execute("DELETE FROM metrics WHERE ts<=?", (ago,))
+            hourly = self.db.execute("DELETE FROM metrics_hourly WHERE hour<?", (ago[:13],))
             self.db.commit()
-            return cur.rowcount
+            return raw.rowcount + hourly.rowcount

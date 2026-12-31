@@ -6,6 +6,7 @@ import types
 
 from conftest import FakeNotifier, build_test_services, mk, probe_of, radarr_config
 from orchestrator.dispatch import Dispatcher
+from orchestrator.metrics import Sample
 from orchestrator.queue import QUEUED
 from orchestrator.runner import PruneResult
 from orchestrator.worker import Worker
@@ -354,3 +355,21 @@ def test_weekly_update_message_is_sent_once_and_survives_ntfy_being_down(tmp_pat
         r.update = False
     w._check_updates(now + _dt.timedelta(days=14))  # nothing to install, nothing to say
     assert len(services.notifier.sent) == 2
+
+
+def test_vacuum_only_when_much_of_the_file_is_free(tmp_path) -> None:
+    services = build_test_services(tmp_path)
+    worker = Worker(services)
+    db = services.db
+    pages = lambda: db.execute("PRAGMA page_count").fetchone()[0]  # noqa: E731
+    services.metrics.record_many([Sample(f"d{n}", 1.0) for n in range(20000)])
+    db.execute("DELETE FROM metrics WHERE id % 50 = 0")
+    before = pages()
+    worker._maybe_vacuum()
+    assert pages() == before
+    db.execute("DELETE FROM metrics")
+    db.commit()
+    worker._maybe_vacuum()
+    assert pages() < before / 2
+    wal = tmp_path / "state" / "orchestrator.db-wal"
+    assert not wal.exists() or wal.stat().st_size == 0
