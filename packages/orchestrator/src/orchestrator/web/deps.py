@@ -5,18 +5,17 @@ Every router imports from here, so the Jinja environment (and its filters) is co
 
 from __future__ import annotations
 
-import secrets
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
+from orchestrator.web.session import login_enabled, signed_in
 
 _HERE = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
@@ -41,8 +40,6 @@ def _size_filter(ctx: dict, value: object) -> str:
 
 TEMPLATES.env.filters["bytes"] = _bytes_filter
 TEMPLATES.env.filters["size"] = _size_filter
-
-_basic = HTTPBasic(auto_error=False)
 
 
 def services_of(request: Request) -> Services:
@@ -76,11 +73,10 @@ def back(request: Request, default: str) -> RedirectResponse:
     return RedirectResponse(path if path in _RETURN_TO else default, status_code=303)
 
 
-def _require_own_page(request: Request) -> None:
+def require_own_page(request: Request) -> None:
     """Refuse a change that another website asked for.
 
-    A browser sends the saved password along with a form from any page, so signing in is no proof
-    that the person meant it. Browsers say where a request came from in ``Sec-Fetch-Site``, or on
+    Being signed in is no proof that the person meant it. Browsers say where a request came from in ``Sec-Fetch-Site``, or on
     plain http only in ``Origin``. A script sends neither, and has no saved password to abuse.
     """
     if request.method in ("GET", "HEAD", "OPTIONS"):
@@ -94,22 +90,18 @@ def _require_own_page(request: Request) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This was sent from another website.")
 
 
-def require_ui_auth(
-    request: Request, creds: HTTPBasicCredentials | None = Depends(_basic)
-) -> None:
-    """Optional app-level basic auth for UI routes (Caddy may also enforce its own)."""
-    _require_own_page(request)
-    cfg = services_of(request).config.web
-    if not (cfg.basic_auth_user and cfg.basic_auth_password):
+def require_ui_auth(request: Request) -> None:
+    """Send whoever is not signed in to the login page. Without a user and password in the
+    config there is no login. A panel or a form gets no detour: only a page can be returned to."""
+    require_own_page(request)
+    services = services_of(request)
+    if not login_enabled(services) or signed_in(request, services):
         return
-    ok = bool(
-        creds
-        and secrets.compare_digest(creds.username, cfg.basic_auth_user)
-        and secrets.compare_digest(creds.password, cfg.basic_auth_password)
-    )
-    if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="auth required",
-            headers={"WWW-Authenticate": "Basic"},
-        )
+    if request.headers.get("x-requested-with") == "poll":
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in.")
+    target = "/login"
+    if request.method == "GET" and not request.url.path.startswith("/ui/"):
+        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if path != "/":
+            target += f"?next={quote(path, safe='/')}"
+    raise HTTPException(status.HTTP_303_SEE_OTHER, headers={"Location": target})

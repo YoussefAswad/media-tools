@@ -120,7 +120,8 @@ audit:
   state_dir: /state
 
 web:
-  # Optional app-level basic auth for the UI (Caddy may also enforce its own).
+  # The login page. With either one empty, anyone who can reach the site is let in. Changing
+  # either signs every device out.
   basic_auth_user: ${ORCH_UI_USER:-}
   basic_auth_password: ${ORCH_UI_PASSWORD:-}
 

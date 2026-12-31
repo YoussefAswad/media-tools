@@ -30,6 +30,8 @@
     <div data-src="/ui/config-schema" data-interval="0">{{ skel(3) }}</div>
   </details>
 </section>
+
+{% if login %}<form method="post" action="/logout"><button class="btn plain">Sign out</button></form>{% endif %}
 {% endblock %}
 
 {% block scripts %}<script src="/static/yaml.js"></script>{% endblock %}

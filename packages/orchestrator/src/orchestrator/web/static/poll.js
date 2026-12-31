@@ -108,7 +108,10 @@
     // a slow reply must not overwrite the answer to a later question
     var seq = el._seq = (el._seq || 0) + 1;
     fetch(buildUrl(el), { headers: { "X-Requested-With": "poll" } })
-      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (r) {
+        if (r.status === 401) { location.reload(); return null; }  // signed out: to the login page
+        return r.ok ? r.text() : null;
+      })
       .then(function (html) {
         if (html === null) { failed(el, seq); return; }
         if (seq !== el._seq || html === el._lastHtml) return;  // unchanged: don't touch the DOM

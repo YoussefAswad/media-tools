@@ -13,6 +13,7 @@ from orchestrator.web.routes import (
     internet,
     jobs,
     library,
+    login,
     monitoring,
     people,
     webhooks,
@@ -22,6 +23,7 @@ from orchestrator.web.routes import (
 ROUTERS = [
     health.router,
     webhooks.router,
+    login.router,
     dashboard.router,
     jobs.router,
     library.router,

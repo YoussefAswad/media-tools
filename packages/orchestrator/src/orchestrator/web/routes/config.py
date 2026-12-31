@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from orchestrator.config import OrchestratorConfig
 from orchestrator.config_schema import describe
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.session import login_enabled
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
@@ -17,7 +18,8 @@ router = APIRouter(dependencies=[Depends(require_ui_auth)])
 def config_page(request: Request) -> HTMLResponse:
     services = services_of(request)
     raw = services.config_path.read_text() if services.config_path.exists() else ""
-    return page(request, "config.html", {"raw": raw, "error": None})
+    return page(request, "config.html", {
+        "raw": raw, "error": None, "login": login_enabled(services)})
 
 
 @router.post("/config", response_class=HTMLResponse)
@@ -26,12 +28,12 @@ def config_save(request: Request, raw: str = Form(...)) -> HTMLResponse:
     try:
         parse_config(OrchestratorConfig, raw, suffix=services.config_path.suffix or ".yaml")
     except (ValidationError, ValueError) as exc:
-        return page(request, "config.html", {"raw": raw, "error": str(exc)}, status_code=400
-        )
+        return page(request, "config.html", {
+            "raw": raw, "error": str(exc), "login": login_enabled(services)}, status_code=400)
     save_text(services.config_path, raw)
     services.reload_config()
-    return page(request, "config.html", {"raw": raw, "error": None, "saved": True}
-    )
+    return page(request, "config.html", {
+        "raw": raw, "error": None, "saved": True, "login": login_enabled(services)})
 
 
 @router.get("/ui/config-schema", response_class=HTMLResponse)

@@ -1,0 +1,29 @@
+{# Not built on base.html: its header and polling belong to someone who is signed in. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign in — Media Orchestrator</title>
+  <link rel="icon" href="/static/icon.svg">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <main class="login">
+    <h1>Media Orchestrator</h1>
+    {% if error %}<section class="card alert" role="alert"><p>{{ error }}</p></section>{% endif %}
+    <section class="card">
+      <form method="post" action="/login" class="stack">
+        <input type="hidden" name="next" value="{{ next }}">
+        <label class="wide" for="username">Username
+          <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username"
+                 autocapitalize="none" autocorrect="off" spellcheck="false" required{% if not username %} autofocus{% endif %}></label>
+        <label class="wide" for="password">Password
+          <input id="password" name="password" type="password" autocomplete="current-password" required{% if username %} autofocus{% endif %}></label>
+        <button class="btn wide">Sign in</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

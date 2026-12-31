@@ -134,7 +134,8 @@ class AuditConfig(BaseModel):
 
 
 class WebConfig(BaseModel):
-    #: Optional app-level basic auth for the UI routes (in addition to Caddy).
+    #: The login page's user name and password. With either one empty there is no login. (The
+    #: names are from when this was HTTP basic auth.)
     basic_auth_user: str | None = None
     basic_auth_password: str | None = None
 

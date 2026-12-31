@@ -153,6 +153,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `packages/orchestrator/README.md`** — adding a filter dimension needs no JavaScript, just a
   `.filters` group (or a `<select name=...>`) named in the panel's `data-chip-filters`.
   `static/` is `poll.js` (the engine) + one file per page that needs more.
+- **The login is a page, not HTTP basic auth** (`web/session.py`): password managers cannot fill in
+  the browser's own dialog. A signed cookie, nothing stored per session. A new router for pages
+  needs `Depends(require_ui_auth)`; health, webhooks and `/login` are the only ones without it.
 - **No tables and no tiles.** Every list is `ul.rows` with `.line` for the heading line, facts are
   `dl.facts`, extras fold into `<details class="fold" data-key>`, and paged lists use `pager()` +
   `_pager.html`. What a job or a file's decision means is put into words in `web/outcomes.py`;

@@ -345,3 +345,8 @@ summary { cursor: pointer; }
 
 /* never let the page itself scroll sideways */
 body { overflow-x: hidden; }
+
+/* --- login page --- */
+.login { max-width: 380px; margin-top: 12vh; }
+.login h1 { margin: 0 0 16px; font-size: 22px; text-align: center; }
+.login .btn { min-height: 44px; font-size: 16px; }
