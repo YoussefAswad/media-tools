@@ -255,6 +255,13 @@ class LibraryConfig(BaseModel):
     max_enqueue: int = 200
     #: rows per page in the Library table.
     page_size: int = 100
+    #: scan by itself once a week on this day, in the container's time zone. Unset = only when
+    #: asked. Files that did not change are not read again, so a weekly scan is short.
+    scan_weekday: Literal[
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+    ] | None = None
+    #: the hour of that day. A scan missed because the server was off runs at the next start.
+    scan_hour: int = Field(default=6, ge=0, le=23)
 
     @field_validator("min_size", mode="before")
     @classmethod

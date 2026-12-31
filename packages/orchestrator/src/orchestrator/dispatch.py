@@ -292,7 +292,7 @@ class Dispatcher:
         step = StepResult(
             "library",
             "scan",
-            OK,
+            FAIL if stats.unreadable else OK,
             stats.summary(),
             duration_ms=int((time.monotonic() - t0) * 1000),
         )

@@ -468,3 +468,40 @@ def test_a_long_queue_does_not_lose_flags(tmp_path) -> None:
     services.library.mark_enqueued(paths)
     lib.sync_queued_flags(services)
     assert services.library.counts()["queued"] == 620
+
+
+def test_a_missing_drive_does_not_empty_the_index(tmp_path) -> None:
+    root = tmp_path / "lib"
+    film = _mkfile(root / "a.mkv")
+    services = _services(tmp_path, root)
+    lib.scan(services, probe_fn=_probe_fn(set()))
+    root.rename(tmp_path / "unplugged")
+
+    stats = lib.scan(services, probe_fn=_probe_fn(set()))
+    assert services.library.get(str(film)) is not None
+    assert stats.unreadable == [str(root)] and "could not read" in stats.summary()
+
+    (tmp_path / "unplugged").rename(root)
+    film.unlink()  # the drive is back, and this one really is gone
+    assert lib.scan(services, probe_fn=_probe_fn(set())).removed == 1
+
+
+def test_a_file_that_cannot_be_read_stays_indexed(tmp_path, monkeypatch) -> None:
+    import os
+
+    root = tmp_path / "lib"
+    film = _mkfile(root / "a.mkv")
+    services = _services(tmp_path, root)
+    lib.scan(services, probe_fn=_probe_fn(set()))
+    real = os.stat
+
+    def broken(path, *a, **k):
+        if str(path) == str(film):
+            raise OSError(5, "Input/output error")
+        return real(path, *a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "stat", broken)
+        stats = lib.scan(services, probe_fn=_probe_fn(set()))
+    assert stats.unreadable == [str(root)]
+    assert services.library.get(str(film)) is not None

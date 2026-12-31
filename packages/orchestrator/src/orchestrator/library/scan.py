@@ -46,6 +46,8 @@ class ScanStats:
     needs_work: int = 0
     errors: int = 0
     removed: int = 0
+    #: roots that could not be walked completely, so nothing under them counts as gone.
+    unreadable: list[str] = field(default_factory=list)
     stopped: bool = False
     roots: list[str] = field(default_factory=list)
 
@@ -57,6 +59,8 @@ class ScanStats:
             parts.append(f"{self.errors} errors")
         if self.removed:
             parts.append(f"{self.removed} gone")
+        if self.unreadable:
+            parts.append(f"could not read all of {', '.join(self.unreadable)}")
         if self.stopped:
             parts.append("stopped early")
         return " · ".join(parts)
@@ -82,10 +86,18 @@ def resolve_roots(cfg) -> list[tuple[Path, str]]:
     return out
 
 
-def iter_files(root: Path, exts: set[str], min_size: int) -> Iterator[tuple[str, os.stat_result]]:
+def iter_files(
+    root: Path,
+    exts: set[str],
+    min_size: int,
+    on_error: Callable[[OSError], None] | None = None,
+) -> Iterator[tuple[str, os.stat_result]]:
     """Media files under ``root``, skipping hidden dirs, mkvprune's in-flight temp files and
-    anything below ``min_size`` (samples, featurettes, stray artwork)."""
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    anything below ``min_size`` (samples, featurettes, stray artwork).
+
+    ``on_error`` hears about every folder or file that could not be read, a missing ``root``
+    included: without it, a drive that is gone looks just like an empty one."""
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False, onerror=on_error):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for fn in sorted(filenames):
             if fn.startswith(".") or fn.endswith(".tmp.mkv"):
@@ -95,7 +107,11 @@ def iter_files(root: Path, exts: set[str], min_size: int) -> Iterator[tuple[str,
             full = os.path.join(dirpath, fn)
             try:
                 st = os.stat(full)
-            except OSError:  # vanished mid-walk / unreadable — nothing to index
+            except FileNotFoundError:  # vanished mid-walk
+                continue
+            except OSError as exc:
+                if on_error:
+                    on_error(exc)
                 continue
             if st.st_size < min_size:
                 continue
@@ -196,8 +212,12 @@ def scan(
     # expensive probing. The walk of a few thousand entries costs a fraction of one probe.
     listing: list[tuple[str, os.stat_result, str, str]] = []
     for base, app in pairs:
-        for path, st in iter_files(base, exts, min_size):
+        problems: list[OSError] = []
+        for path, st in iter_files(base, exts, min_size, problems.append):
             listing.append((path, st, app, str(base)))
+        if problems:
+            log.warning("library scan: could not read all of %s: %s", base, problems[0])
+            stats.unreadable.append(str(base))
     stats.files = len(listing)
     if on_progress:
         on_progress(0.0, f"{stats.files} files to check")
@@ -255,7 +275,8 @@ def scan(
             on_progress(pct, f"{i}/{stats.files} · {stats.needs_work} need work")
 
     if not stats.stopped:
-        stats.removed = index.prune_missing(stats.roots, started)
+        walked = [r for r in stats.roots if r not in stats.unreadable]
+        stats.removed = index.prune_missing(walked, started)
     return stats
 
 

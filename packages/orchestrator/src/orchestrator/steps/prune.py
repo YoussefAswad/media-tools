@@ -29,6 +29,9 @@ log = logging.getLogger(__name__)
 #: substring mkvprune emits when its own scratch-space precheck (replace.check_free_space) fails.
 _LOW_SPACE_MARKER = "insufficient free space"
 
+#: what mkvprune calls the copy it makes beside the film (mkvprune.replace._place).
+_PART_SUFFIX = ".mkvprune.part"
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
@@ -60,7 +63,9 @@ class PruneStep:
         try:
             pr = ctx.probed()
         except Exception as exc:
-            return StepResult("mkvprune", "prune", FAIL, error=f"probe: {exc}")
+            # Fail the job rather than the step: a drive that dropped out or a file still settling
+            # reads fine a little later, and a "done" job is never tried again.
+            raise DispatchError(f"could not read the file: {exc}") from exc
 
         decision = decide(
             pr, cfg.policy, original_langs=self._original_langs(ctx, local_path)
@@ -87,6 +92,7 @@ class PruneStep:
                 os.remove(stale)
                 log.info("removed stale temp before prune: %s", stale)
 
+        self._remove_stale_parts(os.path.dirname(local_path))
         self._ensure_free_space(ctx, local_path)
 
         argv = build_mkvprune_argv(
@@ -110,6 +116,17 @@ class PruneStep:
 
         self._rescan(ctx.services, ctx.event)
         return self._settled(ctx, local_path, "mkvprune", OK, decision.summary())
+
+    @staticmethod
+    def _remove_stale_parts(folder: str) -> None:
+        """Remove what a prune killed while copying its result back left beside the film: up to a
+        whole file, under a random name nothing would ever look for again. The worker runs one
+        job at a time, so none of these can still be in use."""
+        with contextlib.suppress(OSError), os.scandir(folder or ".") as entries:
+            for entry in entries:
+                if entry.name.endswith(_PART_SUFFIX):
+                    os.remove(entry.path)
+                    log.info("removed leftover partial copy: %s", entry.path)
 
     # --- finishing up ---------------------------------------------------------------
     def _settled(

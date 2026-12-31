@@ -235,7 +235,7 @@ def test_prune_failure_raises(tmp_path):
         disp.dispatch("j", _radarr_payload(path))
 
 
-def test_probe_failure_is_nonfatal_quality_but_fatal_prune(tmp_path):
+def test_an_unreadable_file_fails_the_job_so_it_is_tried_again(tmp_path):
     services = build_test_services(tmp_path, radarr_config(enable_seasonal_shift=False))
     path = _touch(tmp_path)
 
@@ -243,11 +243,23 @@ def test_probe_failure_is_nonfatal_quality_but_fatal_prune(tmp_path):
         raise RuntimeError("no ffprobe")
 
     disp = Dispatcher(services, probe_fn=boom, prune_runner=lambda a, **k: PruneResult(0, "", ""))
-    # quality-check records FAIL (non-fatal), prune also fails to probe -> FAIL step (non-fatal here
-    # since decision needs a probe; a probe error in prune is reported, not raised)
-    outcome = disp.dispatch("j", _radarr_payload(path))
-    qc = next(s for s in outcome.steps if s.tool == "quality-check")
-    assert qc.result == FAIL
+    with pytest.raises(DispatchError, match="no ffprobe"):
+        disp.dispatch("j", _radarr_payload(path))
+    # quality-check only reports it; prune is what fails the job
+    [row] = services.audit.recent(limit=5)
+    assert (row["tool"], row["result"]) == ("quality-check", FAIL)
+
+
+def test_a_partial_copy_left_by_a_killed_prune_is_removed(tmp_path):
+    services = build_test_services(tmp_path, radarr_config(enable_seasonal_shift=False))
+    path = _touch(tmp_path)
+    folder = Path(path).parent
+    (folder / "tmpabc.mkvprune.part").write_bytes(b"x")
+    (folder / "film.srt").write_bytes(b"x")
+    disp = Dispatcher(services, probe_fn=_dirty_probe, prune_runner=lambda a, **k: PruneResult(0, "", ""))
+    disp.dispatch("j", _radarr_payload(path))
+    assert not list(folder.glob("*.mkvprune.part"))
+    assert Path(path).exists() and (folder / "film.srt").exists()
 
 
 def test_seasonal_shift_uses_original_episode_numbers(tmp_path, monkeypatch):

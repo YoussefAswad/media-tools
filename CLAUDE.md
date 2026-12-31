@@ -66,8 +66,8 @@ The pipeline is an ordered **registry of steps** (`orchestrator/steps/`), run by
 and following a file the step moved — a step never does those itself. Three rules worth knowing:
 
 - **Return `FAIL` to continue, `raise` to fail the job.** A returned FAIL is recorded and the
-  pipeline moves on (a quality-check probe failure still lets prune try). Raising `DispatchError`
-  fails the job for retry; raising `InsufficientSpaceError` defers it without consuming an attempt.
+  pipeline moves on (a quality-check probe failure still lets prune try, and prune raises if the
+  file really cannot be read). Raising `DispatchError` fails the job for retry; raising `InsufficientSpaceError` defers it without consuming an attempt.
 - **`silent = True` means audit-only** — recorded, but kept out of the ntfy rollup *and* out of
   the job row's current-step. The ledger snapshot and the Jellyfin refresh are bookkeeping about
   a job, not work done to the file.

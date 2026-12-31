@@ -118,6 +118,12 @@ policy:
   subtitle_flag_untagged: false
   keep_default_subtitle: false     # true = never drop the current default sub, even if foreign
 
+# The Library tab. With no roots, the folders Radarr and Sonarr use are scanned.
+library:
+  min_size: 100MB
+  # scan_weekday: sunday      # scan by itself once a week, container time zone (unset = only when asked)
+  # scan_hour: 6
+
 audit:
   state_dir: /state
 

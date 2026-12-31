@@ -14,10 +14,10 @@ import time
 
 from mediacore.notify import PRIORITY_FAILURE, PRIORITY_STATUS
 
-from orchestrator.dispatch import ARR_EVENT, Dispatcher, InsufficientSpaceError
+from orchestrator.dispatch import ARR_EVENT, LIBRARY_SCAN, Dispatcher, InsufficientSpaceError
 from orchestrator.monitor import MonitorSource, SourceSnapshot
 from orchestrator.monitor.updates import last_due, pending
-from orchestrator.queue import DEAD
+from orchestrator.queue import DEAD, PROCESSING, QUEUED
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.wan_usage import fold_identities, reconcile
@@ -27,6 +27,9 @@ WAN_RECONCILED_KEY = "wan_reconciled_day"
 
 #: meta key holding the day the last weekly update message was due.
 UPDATES_NOTIFIED_KEY = "updates_notified_due"
+
+#: meta key holding the day the last weekly library scan was due.
+LIBRARY_SCAN_KEY = "library_scan_due"
 
 log = logging.getLogger(__name__)
 
@@ -191,6 +194,7 @@ class Worker(threading.Thread):
             self._check_quota,  # one ntfy per usage threshold crossed this quota period
             self._check_wan_reconcile,  # yesterday's record against the router's sampled rate
             self._check_updates,  # weekly list of containers with a newer image
+            self._schedule_scan,  # weekly library scan
         ):
             try:
                 step()
@@ -372,6 +376,20 @@ class Worker(threading.Thread):
             ):
                 return
         q.set_meta(UPDATES_NOTIFIED_KEY, due)
+
+    def _schedule_scan(self, now: _dt.datetime | None = None) -> None:
+        """Once a week, queue a library scan, unless one is already waiting or running."""
+        cfg = self.services.config.library
+        if not cfg.enabled or cfg.scan_weekday is None:
+            return
+        due = last_due(now or _dt.datetime.now(), cfg.scan_weekday, cfg.scan_hour)
+        q = self.services.queue
+        if q.get_meta(LIBRARY_SCAN_KEY) == due.date().isoformat():
+            return
+        waiting = q.list(statuses=(QUEUED, PROCESSING), limit=1000)
+        if not any(job.kind == LIBRARY_SCAN for job in waiting):
+            q.enqueue(LIBRARY_SCAN, {"root": None, "full": False}, label="library scan")
+        q.set_meta(LIBRARY_SCAN_KEY, due.date().isoformat())
 
     @staticmethod
     def _crossed(used: int, limit: int, pcts: list[int], already: int) -> int | None:

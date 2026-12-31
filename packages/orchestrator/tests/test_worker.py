@@ -408,3 +408,26 @@ def test_a_failing_maintenance_step_is_logged_and_does_not_stop_the_rest(tmp_pat
     w._maybe_maintain()
     assert ran == ["quota"]
     assert "_prune_retention failed: disk I/O error" in caplog.text
+
+
+def test_the_weekly_library_scan_is_queued_once_a_week(tmp_path):
+    from orchestrator.dispatch import LIBRARY_SCAN
+
+    services = build_test_services(tmp_path)
+    w = Worker(services)
+    now = _dt.datetime(2026, 1, 3, 12)  # a Saturday
+
+    def scans():
+        return [j for j in services.queue.list() if j.kind == LIBRARY_SCAN]
+
+    w._schedule_scan(now)
+    assert scans() == []  # off unless a day is set
+    services.config.library.scan_weekday = "saturday"
+    w._schedule_scan(now)
+    w._schedule_scan(now + _dt.timedelta(days=6))
+    assert len(scans()) == 1
+    w._schedule_scan(now + _dt.timedelta(days=7))
+    assert len(scans()) == 1  # last week's is still waiting
+    services.queue.mark_done(scans()[0].id)
+    w._schedule_scan(now + _dt.timedelta(days=14))
+    assert len(scans()) == 2
