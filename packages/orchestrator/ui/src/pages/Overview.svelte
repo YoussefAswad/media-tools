@@ -22,9 +22,9 @@
   const server = new Panel("/ui/ov-server", 30);
   $effect(() => { changed; return keep([worker, attention, working, downloading, coming, recent, watching, apps, internet, server], on); });
 
-  const title = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, lines: [r.when, r.away] }, img);
+  const title = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, downloads: r.downloads, lines: [r.when, r.away] }, img);
   const job = (r, img) => open("job", { id: r.id, title: r.label, picture: r.picture, text: r.text }, img);
-  const seen = (r, img) => open("title", { title: r.w.title, picture: r.w.picture, at: r.w.at, number: r.w.number, known: r.w.at.startsWith("radarr"),
+  const seen = (r, img) => open("title", { title: r.w.title, picture: r.w.picture, at: r.w.at, number: r.w.number, downloads: r.downloads, known: r.w.at.startsWith("radarr"),
     lines: [[r.w.who, r.w.device].filter(Boolean).join(" on "), [r.w.paused && "Paused", r.w.left_s && `${r.left} left`, r.w.converting && "converted while playing"].filter(Boolean).join(", ")] }, img);
   const retry = async (id) => { if (await act(`/jobs/${id}/retry`)) { attention.load(); working.load(); } };
   const first = $derived(coming.data?.rows[0]);
@@ -65,7 +65,7 @@
       {/if}<Wait panel={working} height={46} />
       {#each downloading.data?.running ?? [] as d (d.hash)}
         {@const picture = d.item_id && `/picture/${d.app}/${d.item_id}/poster`}
-        <div transition:slide={{ duration: ms(300) }}><Row {picture} title={d.title} side="{Math.round(d.pct)}%" onopen={(img) => open("title", { title: d.title, picture }, img)}><Bar pct={d.pct} label={d.title} thin /></Row></div>
+        <div transition:slide={{ duration: ms(300) }}><Row {picture} title={d.title} side="{Math.round(d.pct)}%" onopen={(img) => open("title", { title: d.title, picture, downloads: downloading.data.briefs[`${d.app}/${d.item_id}`] }, img)}><Bar pct={d.pct} label={d.title} thin /></Row></div>
       {/each}
       {#if downloading.data && !downloading.data.running.length}<p class="muted">Nothing is downloading{downloading.data.paused ? `, ${downloading.data.paused} paused` : ""}.</p>{/if}
     </section>

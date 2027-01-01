@@ -12,6 +12,8 @@
   let { about, ondone, only = false } = $props();
   const was = untrack(() => about);
   const at = was.at ?? (["sonarr", "radarr"].includes(appOf(was.picture)) ? was.picture.split("/").slice(2, 4).join("/") : null);
+  // a movie that is being downloaded is not here: nothing to add
+  const here = at && !was.known && !(at.startsWith("radarr") && was.downloads?.length);
   let more = $state.raw(null);
   let trouble = $state(!at);
   let busy = $state("");
@@ -35,7 +37,7 @@
 </script>
 
 {#if !only}
-  {#if at && !was.known}<p class="here">{#if more?.here}<span in:fade={{ duration: ms(180) }}><i class="dot" class:ok={more.here.all}></i>{more.here.text}</span>{:else if trouble || more}<span class="muted">Whether it is here could not be read.</span>{/if}</p>{/if}
+  {#if here}<p class="here">{#if more?.here}<span in:fade={{ duration: ms(180) }}><i class="dot" class:ok={more.here.all}></i>{more.here.text}</span>{:else if trouble || more}<span class="muted">Whether it is here could not be read.</span>{:else}&nbsp;{/if}</p>{/if}
   {#if downloads.length}
     <div class="scroll" transition:slide={{ duration: ms(240) }}>
       {#each downloads as d (d.hash)}
@@ -51,7 +53,8 @@
 {#if links.length}<Sites {links} />{:else if !trouble && !more}<div class="bone" style="height: 52px"></div>{/if}
 
 <style>
-  .here { min-height: 24px; margin: 0 0 12px; }
+  /* one line from the start, whatever the size of the text, so nothing moves when the words arrive */
+  .here { margin: 0 0 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .down { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
   .down > div { flex: 1; min-width: 0; }
   .down strong { font-weight: 500; overflow-wrap: anywhere; }

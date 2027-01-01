@@ -136,7 +136,7 @@ def set_speed(request: Request, slow: bool = Form(...)) -> Response:
 def ui_ov_downloading(request: Request) -> HTMLResponse:
     downloads = services_of(request).hub.downloads()
     return partial(request, "_ov_downloading.html", {
-        "running": [d for d in downloads if d.state in _GOING],
+        "running": [d for d in downloads if d.state in _GOING], "briefs": _briefs(request),
         "paused": sum(d.state == "paused" for d in downloads),
     })
 
@@ -252,6 +252,15 @@ def _here(app: str, item: dict) -> dict:
     return {"all": False, "text": f"{have} of {out} released episodes are in your library"}
 
 
+def _briefs(request: Request) -> dict[str, list[dict]]:
+    """The downloads of each title, by its app and id as in ``sonarr/7``. Rows carry theirs, so that
+    their details open at once as tall as they stay."""
+    found: dict[str, list[dict]] = {}
+    for d in services_of(request).hub.downloads():
+        found.setdefault(f"{d.app}/{d.item_id}", []).append(_brief(d, iec_of(request)))
+    return found
+
+
 def _brief(d: Download, iec: bool) -> dict:
     """A download in the details of its title."""
     return {"hash": d.hash, "title": d.title, "state": d.state, "pct": d.pct, "left": d.left,
@@ -288,7 +297,8 @@ def _coming_row(u: Upcoming, tz: ZoneInfo, now: _dt.datetime) -> dict | None:
 def _coming(request: Request, app: str | None = None) -> tuple[list[dict], list[dict]]:
     tz, now = viewer_zone(request), _dt.datetime.now(_dt.UTC)
     services = services_of(request)
-    rows = [r | {"links": _links(services, u)} for u in services.hub.upcoming() if app not in APPS or u.app == app
+    briefs = _briefs(request)
+    rows = [r | {"links": _links(services, u), "downloads": briefs.get(f"{u.app}/{u.item_id}", [])} for u in services.hub.upcoming() if app not in APPS or u.app == app
             if (r := _coming_row(u, tz, now))]
     return [r for r in rows if r["when"]], [r for r in rows if not r["when"]]
 
@@ -420,7 +430,7 @@ def ui_calendar(
         day = (r.when.astimezone(tz) if r.timed else r.when).date()
         if day in days and (app not in APPS or r.app == app):
             days[day].append(r)
-    last = first + _dt.timedelta(days=6)
+    last, briefs = first + _dt.timedelta(days=6), _briefs(request)
     silent = services.hub.releases_silent(first, length)
     inside = {d: rows for d, rows in days.items() if month is None or d.month == at.month}
     return partial(request, "_calendar.html", {
@@ -436,7 +446,7 @@ def ui_calendar(
         "lists": [{"date": d.isoformat(), "heading": f"{d:%A} {d.day} {d:%B}", "rows": [{
             "title": r.title, "picture": picture_url(r.app, r.item_id),
             "time": f"{r.when.astimezone(tz):%H:%M}" if r.timed else "", "have": r.have, "what": r.what,
-            "links": _links(services, r),
+            "links": _links(services, r), "downloads": briefs.get(f"{r.app}/{r.item_id}", []),
             "state": "In your library" if r.have else
             "Not out yet" if (r.when > now if r.timed else d > today) else "Not in your library",
         } for r in rows]} for d, rows in days.items()],
@@ -447,8 +457,9 @@ def ui_calendar(
 @router.get("/ui/ov-watching", response_class=HTMLResponse)
 def ui_ov_watching(request: Request) -> HTMLResponse:
     """Nothing at all when nobody is watching."""
+    briefs = _briefs(request)
     return partial(request, "_ov_watching.html", {"rows": [
-        {"w": w, "left": time_left(w.left_s)}
+        {"w": w, "left": time_left(w.left_s), "downloads": briefs.get(w.at or "", [])}
         for w in services_of(request).hub.watching()]})
 
 
