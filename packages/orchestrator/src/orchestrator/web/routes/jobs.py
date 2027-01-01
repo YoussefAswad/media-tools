@@ -160,6 +160,7 @@ def _job_view(request: Request, job_id: str) -> dict:
     }
     return {
         "job": job, "title": job_title(job), "words": words.get(job.status, "Failed"),
+        "picture": services.hub.job_picture(job),
         "over": job.status in (DEAD, FAILED), "running": running_row(job),
         "added": when_label(job.created_at, tz), "updated": when_label(job.updated_at, tz),
         "tries": times(job.attempts) if job.attempts else "Not yet",

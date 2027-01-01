@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # Canonical policy defaults, mirroring the original arr-quality-check.sh knobs.
 DEFAULT_AUDIO_ALLOW: set[str] = {"ac3", "eac3", "truehd", "mlp", "dts"}
@@ -150,8 +150,18 @@ class WebConfig(BaseModel):
     basic_auth_password: str | None = None
     #: first day of the week in the calendar.
     week_start: Literal["saturday", "sunday", "monday"] = "monday"
+    #: where these pages are opened, such as https://media.example.com. A notification then opens
+    #: the page it is about. Unset = it opens nothing.
+    address: str | None = None
     #: show the pages from before the new app, at the same addresses.
     classic: bool = False
+
+    @field_validator("address")
+    @classmethod
+    def _web_address(cls, v: str | None) -> str | None:
+        if v and not v.startswith(("http://", "https://")):
+            raise ValueError("address must start with http:// or https://")
+        return v.rstrip("/") if v else None
 
 
 class CoreConfig(BaseModel):

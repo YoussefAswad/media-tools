@@ -7,7 +7,9 @@ from pathlib import PurePosixPath
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 
+from orchestrator.grabbed import say_grabbed
 from orchestrator.services import Services
 from orchestrator.web.deps import services_of
 
@@ -29,6 +31,9 @@ async def _handle_arr(app_name: str, request: Request) -> JSONResponse:
     event_type = payload.get("eventType", "")
     if event_type == "Test":
         return JSONResponse({"status": "ok", "test": True})
+
+    if event_type == "Grab":
+        return JSONResponse({"status": "ok"}, background=BackgroundTask(say_grabbed, services, app_name, payload))
 
     from mediacore.arr.events import parse_event, split_payload
 

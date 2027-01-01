@@ -351,7 +351,7 @@ class Worker(threading.Thread):
             body=(
                 f"Recorded {human_bytes(check.recorded)} but the router's own rate samples add up"
                 f" to {human_bytes(check.sampled)} (x{check.ratio:.2f}).{top}"
-                " Check that device's row for the day on the Bandwidth tab."
+                " Check that device's row for the day on the Internet page."
             ),
             tags=["warning", "bar_chart"],
             priority=PRIORITY_STATUS,

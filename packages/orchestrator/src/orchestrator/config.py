@@ -558,6 +558,8 @@ class NotificationsConfig(BaseModel):
 
     enabled: bool = True
 
+    #: Sonarr or Radarr picked a download. Only sent when their webhook has "On Grab" switched on.
+    grabbed: NotifyRule = NotifyRule()
     #: Policy findings from quality-check (one message listing what the file violates).
     quality_findings: NotifyRule = NotifyRule(priority=3, once_per="job")
     #: One message per pipeline *step*. A firehose; off unless you are debugging the pipeline.

@@ -112,6 +112,9 @@ class RadarrClient(ArrClient):
         """Every movie, for the path -> original-language index."""
         return self._get("/api/v3/movie") or []
 
+    def title(self, item_id: int) -> dict[str, Any]:
+        return self._get(f"/api/v3/movie/{item_id}")
+
     def rescan(self, item_id: int) -> dict[str, Any]:
         return self.command("RescanMovie", movieIds=[item_id])
 
@@ -125,6 +128,9 @@ class SonarrClient(ArrClient):
     def titles(self) -> list[dict[str, Any]]:
         """Every series, for the path -> original-language index."""
         return self._get("/api/v3/series") or []
+
+    def title(self, item_id: int) -> dict[str, Any]:
+        return self._get(f"/api/v3/series/{item_id}")
 
     def rescan(self, item_id: int) -> dict[str, Any]:
         return self.command("RescanSeries", seriesId=item_id)

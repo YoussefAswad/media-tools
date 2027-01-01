@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 #: Every event name that can be sent. A name not in here still works (it falls back to a default
 #: rule) but gets no config field, so keep the two in step.
 EVENTS = (
+    "grabbed",
     "quality-findings",
     "job-step",
     "job-success",
@@ -49,6 +50,12 @@ EVENTS = (
     "wan-reconcile",
     "updates",
 )
+
+#: event -> the page it is about, when that is not the job's own
+PAGES = {
+    "library-scan": "/library", "quota": "/internet", "quota-person": "/internet",
+    "wan-reconcile": "/internet", "monitoring": "/monitoring", "updates": "/monitoring",
+}
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS notify_sent (
@@ -128,6 +135,12 @@ class Notifications:
             self.db.commit()
             return cur.rowcount or 0
 
+    def _page(self, event: str, job_id: str | None) -> str | None:
+        """What a tap on it opens, if the config says where the pages are."""
+        address = self.services.config.web.address
+        path = PAGES.get(event) or (f"/jobs/{job_id}" if job_id else "/")
+        return address + path if address else None
+
     # --- send -----------------------------------------------------------------------
     def send(
         self,
@@ -140,12 +153,14 @@ class Notifications:
         topic: str | None = None,
         job_id: str | None = None,
         path: str | None = None,
+        click: str | None = None,
     ) -> bool:
         """Send one notification, subject to this event's rule. Returns whether it went out.
 
         ``priority`` is the emitter's own choice; the rule overrides it when it sets one. Same
         for ``topic``. ``job_id``/``path`` are the identities ``once_per`` can collapse on — pass
-        whichever the caller knows, the rule picks.
+        whichever the caller knows, the rule picks. ``click`` is an address to open instead
+        of the page here that the event is about.
         """
         if not self.enabled(event):
             return False
@@ -163,6 +178,7 @@ class Notifications:
                 tags=tags,
                 priority=rule.priority if rule.priority is not None else priority,
                 topic=rule.topic or topic,
+                click=click or self._page(event, job_id),
             )
         )
         # Only a delivered message suppresses the next one: if ntfy was down, the retry that

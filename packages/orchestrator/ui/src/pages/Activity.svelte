@@ -75,6 +75,7 @@
     gone = left;
   }
   const job = (r, img) => open("job", { id: r.id, title: r.label, picture: r.picture, text: r.text }, img);
+  const title = (r, img) => open("title", { title: r.d.title, picture: r.picture, downloads: [r.brief], lines: [r.kind] }, img);
   const stop = (d) => press(d.hash, `/queue/${d.hash}/stop`, queue, paused);
   const start = (d) => open("confirm", {
     title: `Download ${d.title}?`, yes: "Download", run: () => press(d.hash, `/queue/${d.hash}/start`, queue, paused),
@@ -154,7 +155,7 @@
     {#if queue.data.silence}<p class="bad">{queue.data.silence}</p>{/if}
     {#each here(queue.data.rows, (r) => r.d.hash) as r (r.d.hash)}
       <div animate:flip={{ duration: ms(360) }} in:fly={{ y: 20, duration: ms(300) }} out:fade={{ duration: ms(160) }}>
-        <Row picture={r.picture} title={r.d.title} side="{Math.round(r.d.pct)}%" text={r.words} bad={r.d.state === "stuck"} big>
+        <Row picture={r.picture} title={r.d.title} side="{Math.round(r.d.pct)}%" text={r.words} bad={r.d.state === "stuck"} big onopen={(img) => title(r, img)}>
           <Bar pct={r.d.pct} label={r.d.title} thin />
           {#if ["running", "stalled", "waiting"].includes(r.d.state)}<button class="btn plain" onclick={() => stop(r.d)}>Pause</button>{/if}
         </Row></div>
@@ -168,7 +169,7 @@
       <div transition:slide={{ duration: ms(380) }}>
         {#each waits as r (r.d.hash)}
           <div animate:flip={{ duration: ms(360) }} out:fly={{ x: 60, duration: ms(220) }}>
-            <Row picture={r.picture} title={r.d.title} text="{r.kind}, {size(r.d.left, paused.data.iec)}{r.d.pct >= 1 ? ' left' : ''}">
+            <Row picture={r.picture} title={r.d.title} text="{r.kind}, {size(r.d.left, paused.data.iec)}{r.d.pct >= 1 ? ' left' : ''}" onopen={(img) => title(r, img)}>
               {#snippet after()}<button class="btn plain" aria-label="Resume {r.d.title}" onclick={() => start(r.d)}>Resume</button>{/snippet}</Row></div>
         {/each}
       </div>

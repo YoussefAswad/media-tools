@@ -7,7 +7,7 @@
   import Bar from "./Bar.svelte";
   import Form from "./Form.svelte";
   import { close, open } from "./sheet.svelte.js";
-  import Sites from "./Sites.svelte";
+  import Title from "./Title.svelte";
   import { ms, SPRING } from "./util.js";
 
   let { it, ondone } = $props();
@@ -122,7 +122,7 @@
     <i class="handle"></i>
     {#if big}<img class="banner" bind:this={hero} src={about.banner} alt="" draggable="false" />{/if}
     <div class="top">
-      {#if about.picture && !big}<img class="poster" bind:this={hero} src={about.picture} alt="" draggable="false" />{/if}
+      {#if (about.picture ?? job?.picture) && !big}<img class="poster" bind:this={hero} src={about.picture ?? job.picture} alt="" draggable="false" />{/if}
       <div>
         <h2>{about.title ?? job?.title ?? "…"}</h2>
         {#each (about.lines ?? []).filter(Boolean) as l (l)}<p>{l}</p>{/each}
@@ -149,6 +149,7 @@
       {:else if trouble}<p class="muted">This could not be loaded. It may have been removed from the list.</p>
       {:else}<div class="bone" style="height: 120px"></div>{/if}
     </div>
+    {#if job?.picture}<div class="sites"><Title about={{ picture: job.picture }} only /></div>{/if}
     {#if job}
       <div class="btns">
         {#if ["dead", "failed", "canceled"].includes(job.job.status)}<button class="btn" disabled={busy} onclick={() => press("retry", "Trying again")}>Try again</button>
@@ -166,8 +167,7 @@
   {:else if kind === "facts"}
     <div class="scroll"><dl>{#each about.facts as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl><p class="muted path">{about.path}</p></div>
     {#if about.press}<div class="btns"><button class="btn plain" onclick={about.press[1]}>{about.press[0]}</button></div>{/if}
-  {:else if about.links?.length}
-    <Sites links={about.links} />
+  {:else}<Title {about} {ondone} />
   {/if}
 </div>
 
@@ -190,6 +190,7 @@
   .step { padding: 8px 0; }
   .step strong { font-weight: 500; }
   .step p { margin: 1px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+  .sites { padding-top: 14px; }
   .btns { display: flex; gap: 8px; padding-top: 14px; }
   .btns > * { flex: 1; }
 </style>

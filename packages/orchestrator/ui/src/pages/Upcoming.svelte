@@ -27,7 +27,7 @@
   const rest = $derived(undated.filter((r) => !r.what));
   const out = $derived(only(missing.data?.rows));
   const away = (r) => `Out since ${r.when}${r.more ? `, and ${r.more} more` : ""}`;
-  const details = (r, img, lines) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, lines }, img);
+  const details = (r, img, lines) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, downloads: r.downloads, known: !!r.state && appOf(r.picture) === "radarr", lines }, img);
   function find(day) {
     calendar.jump(day);
     top.closest(".page").scrollTo({ top: 0, behavior: isCalm() ? "auto" : "smooth" });
@@ -50,7 +50,7 @@
 {#snippet gone(rows)}
   {#each rows as r, i (r.title)}
     <div animate:flip={{ duration: ms(380) }} in:fly|global={arrive(i)} out:fade={{ duration: ms(140) }}>
-      <Row picture={r.picture} title={r.title} text={r.state} big onopen={(img) => details(r, img, [away(r), r.state])}><p class="muted since">{away(r)}</p></Row></div>
+      <Row picture={r.picture} title={r.title} text={r.state} big onopen={(img) => details(r, img, [away(r), !r.downloads.length && r.state])}><p class="muted since">{away(r)}</p></Row></div>
   {/each}
 {/snippet}
 

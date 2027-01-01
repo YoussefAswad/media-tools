@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from orchestrator.hub import APPS, Download, Release, Upcoming, picture_url
 from orchestrator.library import resolve_roots
-from orchestrator.links import links
+from orchestrator.links import ids_of, links
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
@@ -54,7 +54,7 @@ def _row(d: Download, iec: bool) -> dict:
     }.get(d.state, "")
     if d.speed and d.state == "running":
         words += f", {human_bytes(d.speed, iec=iec)}/s"
-    return {"d": d, "picture": picture_url(d.app, d.item_id), "words": words,
+    return {"d": d, "brief": _brief(d, iec), "picture": picture_url(d.app, d.item_id), "words": words,
             "kind": "Movie" if d.app == "radarr" else
             "1 episode" if d.episodes == 1 else f"{d.episodes} episodes"}
 
@@ -79,10 +79,8 @@ def ui_queue_paused(request: Request, q: str | None = None, app: str | None = No
     """Apart from what is running, because this list hardly changes and can be long."""
     services = services_of(request)
     paused = [d for d in _wanted(services, q, app) if d.state == "paused"]
-    win, iec = window(services), iec_of(request)  # one unit, to compare with what is left
-    plan = None
-    if paused and win.period is not None:
-        plan = plan_view(services, win, usage(services, win), viewer_zone(request))["left"]
+    iec = iec_of(request)  # one unit, to compare with what is left
+    plan = _plan_left(request) if paused else None
     rows = [_row(d, iec) for d in paused]
     return partial(request, "_queue_paused.html", {
         "iec": iec,
@@ -91,6 +89,12 @@ def ui_queue_paused(request: Request, q: str | None = None, app: str | None = No
         "plan": human_bytes(plan, iec=iec) if plan and plan > 0 else None,
         "narrowed": bool(q or app),
     })
+
+
+def _plan_left(request: Request) -> int | None:
+    services = services_of(request)
+    win = window(services)
+    return plan_view(services, win, usage(services, win), viewer_zone(request))["left"] if win.period is not None else None
 
 
 def _room(services: Services) -> int | None:
@@ -204,8 +208,50 @@ def queue_replace(request: Request, infohash: str) -> Response:
 
 # --- coming up -------------------------------------------------------------------------
 def _links(services: Services, row: Upcoming | Release) -> list[tuple[str, str]]:
-    home = next((a.url for a in services.config.apps if a.name.lower() == row.app), None)
-    return links(row.app, row.ids, home)
+    return links(row.app, row.ids, _home(services, row.app))
+
+
+def _home(services: Services, app: str) -> str | None:
+    return next((a.url for a in services.config.apps if a.name.lower() == app), None)
+
+
+@router.get("/ui/title/{app}/{item_id}")
+def ui_title(request: Request, app: Literal["sonarr", "radarr"], item_id: int) -> dict:
+    """What its details say about a show or a movie: how much of it is here, what is being
+    downloaded, and its pages elsewhere. Only for the app."""
+    services, iec = services_of(request), iec_of(request)
+    item = services.hub.title(app, item_id)
+    downloads = [d for d in services.hub.downloads() if (d.app, d.item_id) == (app, item_id)]
+    plan = _plan_left(request) if any(d.state == "paused" for d in downloads) else None
+    return {
+        "iec": iec, "here": _here(app, item) if item else None,
+        "links": links(app, ids_of(item), _home(services, app)) if item else [],
+        "downloads": [_brief(d, iec) for d in downloads],
+        "plan": human_bytes(plan, iec=iec) if plan and plan > 0 else None,
+    }
+
+
+def _here(app: str, item: dict) -> dict:
+    """How much of it is in the library, in words."""
+    if app == "radarr":
+        have = bool(item.get("hasFile"))
+        return {"all": have, "text": "In your library" if have else
+                "Not in your library" if item.get("isAvailable") else "Not out yet"}
+    stats = item.get("statistics") or {}
+    have, out = stats.get("episodeFileCount") or 0, stats.get("episodeCount") or 0
+    if not out:
+        return {"all": False, "text": "Nothing out yet"}
+    if not have:
+        return {"all": False, "text": "Not in your library"}
+    if have >= out:
+        return {"all": True, "text": "In your library, 1 episode so far" if out == 1 else f"All {out} released episodes are in your library"}
+    return {"all": False, "text": f"{have} of {out} released episodes are in your library"}
+
+
+def _brief(d: Download, iec: bool) -> dict:
+    """A download in the details of its title."""
+    return {"hash": d.hash, "title": d.title, "state": d.state, "pct": d.pct, "left": d.left,
+            "going": d.state in _GOING, "text": _standing(d, iec)}
 
 
 def away(days: int) -> str:
@@ -266,15 +312,18 @@ def ui_missing(request: Request) -> dict:
     for r in services.hub.missing():
         groups.setdefault((r.app, r.item_id), []).append(r)
     iec = iec_of(request)
-    queue = {(d.app, d.item_id): d for d in reversed(services.hub.downloads())}
+    queue: dict[tuple[str, int | None], list[Download]] = {}
+    for d in services.hub.downloads():
+        queue.setdefault((d.app, d.item_id), []).append(d)
     rows = []
     for key, found in groups.items():
-        r, d = found[0], queue.get(key)
+        r, waits = found[0], queue.get(key, [])
         day = (r.when.astimezone(tz) if r.timed else r.when).date()
         rows.append({
             "title": r.title, "picture": picture_url(r.app, r.item_id), "banner": picture_url(r.app, r.item_id, "banner"),
             "when": " ".join(filter(None, [f"{day:%a} {day.day} {day:%b}", str(day.year) if day.year != today.year else ""])),
-            "more": len(found) - 1, "links": _links(services, r), "day": day.isoformat(), "state": _standing(d, iec),
+            "more": len(found) - 1, "links": _links(services, r), "day": day.isoformat(), "state": _standing(waits[0] if waits else None, iec),
+            "downloads": [_brief(d, iec) for d in waits],
         })
     return {"rows": rows}
 
@@ -284,6 +333,8 @@ def _standing(d: Download | None, iec: bool) -> str:
     if d is None:
         return "Not found yet"
     if d.state == "paused":
+        if not d.left:  # how large it is shows only once it starts
+            return "Paused"
         return f"Paused, {human_bytes(d.left, iec=iec).replace('.00 ', ' ')} left"
     return {"running": f"Downloading, {d.pct:.0f}%", "stuck": "Downloaded, but not imported",
             "done": "Downloaded, being imported"}.get(d.state, "In the download queue")

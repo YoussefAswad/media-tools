@@ -62,7 +62,8 @@
         {#if working.data.waiting.length}<p class="muted">Next: {working.data.waiting.join(", then ")}{working.data.more > 0 ? `, and ${working.data.more} more` : ""}</p>{/if}
       {/if}<Wait panel={working} height={46} />
       {#each downloading.data?.running ?? [] as d (d.hash)}
-        <div class="down" transition:slide={{ duration: ms(300) }}><div class="line"><strong>{d.title}</strong><span class="muted">{Math.round(d.pct)}%</span></div><Bar pct={d.pct} label={d.title} thin /></div>
+        {@const picture = d.item_id && `/picture/${d.app}/${d.item_id}/poster`}
+        <div transition:slide={{ duration: ms(300) }}><Row {picture} title={d.title} side="{Math.round(d.pct)}%" onopen={(img) => open("title", { title: d.title, picture }, img)}><Bar pct={d.pct} label={d.title} thin /></Row></div>
       {/each}
       {#if downloading.data && !downloading.data.running.length}<p class="muted">Nothing is downloading{downloading.data.paused ? `, ${downloading.data.paused} paused` : ""}.</p>{/if}
     </section>
@@ -138,7 +139,6 @@
   .item + .item { margin-top: 16px; }
   .item p { margin: 2px 0 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .down { padding-top: 10px; }
   .banner { position: relative; display: block; width: 100%; padding: 0; margin-bottom: 8px; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 12px; background: var(--track); color: #fff; text-align: left; transition: transform .25s var(--spring); }
   .banner:active { transform: scale(.975); }
   .banner img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 12px; }

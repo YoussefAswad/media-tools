@@ -37,7 +37,8 @@ Settings → Connect → **+ → Webhook**:
 
 - **URL:** `http://media-orchestrator:8000/arr/radarr` (Sonarr: `.../arr/sonarr`)
 - **Method:** POST
-- **Triggers:** On Import, On Upgrade, On Rename
+- **Triggers:** On Import, On Upgrade, On Rename, and On Grab for a notification that opens the title itself
+  (switch On Grab off in their own ntfy connection then)
 - **Header:** `X-Webhook-Token: <ORCH_WEBHOOK_SECRET>`
 
 A **Test** returns `{"status":"ok","test":true}` without side effects.

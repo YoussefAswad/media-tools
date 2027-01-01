@@ -51,6 +51,9 @@ class Arr:
     def titles(self):
         return self._titles
 
+    def title(self, item_id):
+        return next(t for t in self._titles if t["id"] == item_id)
+
     def episodes(self, series_id, season):
         return []
 
@@ -459,3 +462,53 @@ def test_out_but_not_here(client) -> None:
     show, boats = client.get("/ui/missing").json()["rows"]
     assert (show["more"], show["state"]) == (1, "Not found yet") and show["title"].startswith("Show 8 ")
     assert boats["title"] == "Paper Boats (2026)" and boats["state"] == "Downloading, 60%"
+
+
+@pytest.mark.parametrize(("have", "out", "text"), [
+    (0, 0, "Nothing out yet"), (1, 1, "In your library, 1 episode so far"), (0, 1, "Not in your library"),
+    (8, 8, "All 8 released episodes are in your library"), (1, 8, "1 of 8 released episodes are in your library")])
+def test_the_details_of_a_show(client, have, out, text) -> None:
+    client.arrs["sonarr"]._titles = [{"id": 7, "title": "Glass Mountain", "tvdbId": 5, "titleSlug": "glass-mountain",
+                                      "statistics": {"episodeFileCount": have, "episodeCount": out}}]
+    found = client.get("/ui/title/sonarr/7").json()
+    assert found["here"]["text"] == text
+    assert found["links"][0] == ["Sonarr", "https://sonarr.example.com/series/glass-mountain"]
+    [pack] = found["downloads"]
+    assert (pack["title"], pack["state"], pack["going"]) == ("Glass Mountain S03", "paused", False)
+
+
+def test_the_details_of_a_title_nobody_can_describe(client) -> None:
+    found = client.get("/ui/title/radarr/9").json()
+    assert found["here"] is None and found["links"] == [] and found["downloads"][0]["going"]
+    assert client.get("/ui/title/other/9").status_code == 422
+
+
+class Sent:
+    def __init__(self) -> None:
+        self.sent = []
+
+    def send(self, msg):
+        self.sent.append(msg)
+        return True
+
+
+@pytest.mark.parametrize(("app", "item", "payload", "title", "page"), [
+    ("radarr", {"id": 9, "title": "Paper Boats", "year": 2026, "titleSlug": "123"}, {"movie": {"id": 9, "title": "Paper Boats"}},
+     "Paper Boats (2026) - download found", "https://radarr.example.com/movie/123"),
+    ("sonarr", {"id": 7, "title": "Glass Mountain", "titleSlug": "glass-mountain"},
+     {"series": {"id": 7, "title": "Glass Mountain"}, "episodes": [{"id": n, "seasonNumber": 3, "episodeNumber": n} for n in (1, 2)]},
+     "Glass Mountain S03 - download found", "https://sonarr.example.com/series/glass-mountain")])
+def test_a_grab_is_said_with_a_link_to_the_title(client, app, item, payload, title, page) -> None:
+    from orchestrator.config import AppLink
+    client.services.config.apps.append(AppLink(name="Radarr", url="https://radarr.example.com"))
+    client.services.notifier = Sent()
+    client.arrs[app]._titles = [item]
+    grab = payload | {"eventType": "Grab", "release": {"quality": "WEBDL-2160p", "size": 5 * GB, "releaseTitle": "x.y", "indexer": "Some"}}
+    for _ in range(2):  # the second time the arr does not answer, and the webhook has to do
+        r = client.post(f"/arr/{app}", json=grab, headers={"X-Webhook-Token": "x"})
+        assert r.status_code == 200
+        client.arrs[app]._titles = []
+    first, second = client.services.notifier.sent
+    assert (first.title, first.click) == (title, page) and "WEBDL-2160p" in first.body and "x.y" in first.body
+    assert second.click.startswith(page.rsplit("/", 2)[0])
+    assert client.services.queue.list(limit=5) == []

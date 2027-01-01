@@ -7,8 +7,10 @@ later and 49% came from just 30 files retrying.
 
 from __future__ import annotations
 
+import pytest
 from conftest import FakeNotifier, build_test_services, mk, probe_of, radarr_config
 from mediacore.arr.events import parse_event
+from mediacore.models import WebConfig
 from orchestrator.config import OrchestratorConfig, load_orchestrator_config
 from orchestrator.steps import JobContext
 from orchestrator.steps.quality import QualityStep
@@ -56,6 +58,17 @@ def test_rule_overrides_priority_and_topic_but_leaves_them_alone_when_unset(tmp_
     override, untouched = services.notifier.sent
     assert (override.priority, override.topic) == (1, "elsewhere")
     assert (untouched.priority, untouched.topic) == (5, "asked-for")
+
+
+@pytest.mark.parametrize(("event", "job", "page"), [
+    ("job-failed", "abc", "/jobs/abc"), ("library-scan", "abc", "/library"), ("quota", None, "/internet"),
+    ("monitoring", None, "/monitoring"), ("episode-number", None, "/")])
+def test_a_tap_opens_the_page_it_is_about(tmp_path, event, job, page):
+    services = _services(tmp_path)
+    _send(services, event, job_id=job and "another")
+    services.config.web = WebConfig(address="https://media.example.com/")
+    _send(services, event, job_id=job)
+    assert [m.click for m in services.notifier.sent] == [None, f"https://media.example.com{page}"]
 
 
 # --- de-duplication: the retry storm --------------------------------------------------

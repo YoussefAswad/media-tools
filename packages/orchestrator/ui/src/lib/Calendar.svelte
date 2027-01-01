@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
   import Row from "./Row.svelte";
   import { open } from "./sheet.svelte.js";
-  import { ms, SPRING } from "./util.js";
+  import { appOf, ms, SPRING } from "./util.js";
 
   let { app, on, by = "week" } = $props();
   const kept = new Map();
@@ -135,7 +135,7 @@
       <h3>{day?.heading}</h3>
       {#each day?.rows ?? [] as r, i (r.title + i)}
         <Row picture={r.picture} title={r.title} side={r.time} dot={r.have} text={[r.what, r.state].filter(Boolean).join(". ")}
-          onopen={(img) => open("title", { title: r.title, picture: r.picture, links: r.links, lines: [[day.heading, r.time].filter(Boolean).join(", "), [r.what, r.state].filter(Boolean).join(". ")] }, img)} />
+          onopen={(img) => open("title", { title: r.title, picture: r.picture, links: r.links, known: appOf(r.picture) === "radarr", lines: [[day.heading, r.time].filter(Boolean).join(", "), [r.what, r.state].filter(Boolean).join(". ")] }, img)} />
       {:else}
         <p class="muted">Nothing on this day.</p>
       {/each}

@@ -196,6 +196,16 @@ class Hub:
         self._client(d.app).replace_download(d.queue_id)
         self.refresh()
 
+    def title(self, app: str, item_id: int) -> dict | None:
+        """One show or movie as its arr describes it. None when it cannot say."""
+        if not self._configured(app):
+            return None
+        try:
+            return self._client(app).title(item_id)
+        except Exception as exc:
+            log.warning("hub: %s %s: %s", app, item_id, exc)
+            return None
+
     # --- coming up -------------------------------------------------------------------
     def upcoming(self) -> list[Upcoming]:
         """The next episode of every show and the next release of every wanted movie, soonest first,
@@ -356,13 +366,13 @@ def _download(app: str, key: str, rows: list[dict], torrent: dict | None) -> Dow
     reasons = [m for s in first.get("statusMessages") or [] for m in s.get("messages") or []]
     return Download(
         app=app, item_id=first.get("movieId") or first.get("seriesId"), queue_id=first["id"], hash=key,
-        title=_queue_title(app, rows), episodes=len(rows) if app == "sonarr" else 0, size=size, left=left,
+        title=queue_title(app, rows), episodes=len(rows) if app == "sonarr" else 0, size=size, left=left,
         pct=100 * (size - left) / size if size else 0.0, state=state, eta_s=eta, speed=speed,
         reason=(reasons[0] if reasons else first.get("errorMessage") or ""),
     )
 
 
-def _queue_title(app: str, rows: list[dict]) -> str:
+def queue_title(app: str, rows: list[dict]) -> str:
     first = rows[0]
     if app == "radarr":
         return _movie_title(first.get("movie") or {}) or first.get("title") or "A movie"

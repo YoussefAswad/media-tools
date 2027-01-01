@@ -38,6 +38,9 @@ ntfy:
 # same message.
 notifications:
   enabled: true
+  # Sonarr or Radarr picked a download; a tap opens that title there (needs On Grab in their webhook
+  # and `apps` below).
+  grabbed: {}
   # quality-check findings. Suppressed by default while `prune` is in the pipeline, because
   # prune fixes exactly what was flagged and the rollup below restates it seconds later.
   quality_findings: { priority: 3, once_per: job }
@@ -150,6 +153,7 @@ web:
   basic_auth_user: ${ORCH_UI_USER:-}
   basic_auth_password: ${ORCH_UI_PASSWORD:-}
   week_start: monday               # first day in the calendar: saturday | sunday | monday
+  # address: https://media.example.com   # where you open these pages: a notification then opens the right one
   # classic: true                  # the pages from before the new app, at the same addresses
 
 # What the per-file pipeline does, in order. A step runs because it is in this list — there are
