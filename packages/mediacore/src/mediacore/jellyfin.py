@@ -239,6 +239,15 @@ class JellyfinClient:
             log.warning("jellyfin sessions: %s", exc)
             return None
 
+    def resume_at(self, user_id: str, item_id: str) -> int:
+        """Where this person stopped the last time, in ticks; 0 when that is not known."""
+        try:
+            kept = self._get(f"/Users/{user_id}/Items/{item_id}").get("UserData") or {}
+            return int(kept.get("PlaybackPositionTicks") or 0)
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("jellyfin place: %s", exc)
+            return 0
+
     def picture(self, item_id: str) -> bytes | None:
         """An item's poster, or None."""
         try:

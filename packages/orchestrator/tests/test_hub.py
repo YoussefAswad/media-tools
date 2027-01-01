@@ -279,6 +279,21 @@ def test_watching_now_is_hidden_when_nobody_is(client) -> None:
     assert "/picture/jellyfin/cd2/poster" in html
 
 
+def test_the_time_left_is_right_from_the_first_second(client, monkeypatch) -> None:
+    """A player that resumes says it is at the start for a few seconds."""
+    from mediacore.jellyfin import JellyfinClient
+    jellyfin, play = JellyfinClient("http://j", "k"), {"PositionTicks": 0}
+    monkeypatch.setattr(jellyfin, "playing", lambda: [{"UserId": "u1", "PlayState": play, "NowPlayingItem": {
+        "Id": "ab1", "Name": "Film", "RunTimeTicks": 12_000_000_000}}])
+    asked = []
+    monkeypatch.setattr(jellyfin, "_get", lambda path: asked.append(path) or {"UserData": {"PlaybackPositionTicks": 9_000_000_000}})
+    client.services.jellyfin = jellyfin
+    left = lambda: client.services.hub._read_playing()[0].left_s  # noqa: E731
+    assert left() == 300 and asked == ["/Users/u1/Items/ab1"]
+    play["PositionTicks"] = 6_000_000_000  # its own word counts as soon as there is one
+    assert left() == 600 and len(asked) == 1
+
+
 def test_what_is_being_watched_leads_to_its_title(client, monkeypatch) -> None:
     from mediacore.jellyfin import JellyfinClient
     from orchestrator.titles import TitleInfo

@@ -109,6 +109,10 @@ class Watching:
     number: tuple[int, int] | None = None
 
 
+#: ten seconds, in Jellyfin's ticks
+_JUST_STARTED = 100_000_000
+
+
 class _Kept:
     """The last answer, for ``ttl`` seconds. A failure is kept too: a service that is down is not
     asked again by every panel that wants it."""
@@ -275,8 +279,17 @@ class Hub:
     # --- watching --------------------------------------------------------------------
     def _read_playing(self) -> list[Watching]:
         jellyfin = self.services.jellyfin
-        return [_watching(s, self._title_at(s["NowPlayingItem"].get("Path")))
+        return [_watching(s, self._title_at(s["NowPlayingItem"].get("Path")), self._place(s))
                 for s in (jellyfin.playing() if jellyfin else None) or []]
+
+    def _place(self, session: dict) -> int:
+        """How far someone is, in ticks. A player that resumes says "at the start" until its first
+        report a few seconds later, so until then it is where they stopped the last time."""
+        at = (session.get("PlayState") or {}).get("PositionTicks") or 0
+        user, item = session.get("UserId"), session["NowPlayingItem"].get("Id")
+        if at < _JUST_STARTED and user and item:
+            return max(at, self.services.jellyfin.resume_at(user, item))
+        return at
 
     def _title_at(self, path: str | None) -> str | None:
         info = self.services.titles.lookup(self.services.jellyfin.local(path)) if path else None
@@ -514,9 +527,9 @@ def movie_release(m: dict) -> Release | None:
     return Release("radarr", m["id"], _movie_title(m), dated[0], False, dated[1], bool(m.get("hasFile")), ids_of(m))
 
 
-def _watching(session: dict, owner: str | None = None) -> Watching:
+def _watching(session: dict, owner: str | None, at: int) -> Watching:
     item, play = session["NowPlayingItem"], session.get("PlayState") or {}
-    total, at = item.get("RunTimeTicks") or 0, play.get("PositionTicks") or 0
+    total = item.get("RunTimeTicks") or 0
     title = item.get("Name") or "Something"
     if item.get("SeriesName"):
         title = item["SeriesName"]
