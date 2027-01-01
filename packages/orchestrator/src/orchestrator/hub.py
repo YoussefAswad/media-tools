@@ -35,6 +35,8 @@ APPS = ("sonarr", "radarr")
 _TIMEOUT_S = 8.0
 #: qBittorrent's way of saying it cannot tell how long a download will take
 _NO_ETA = 8_640_000
+#: how far back something released still counts as missing, about half a year
+_PAST_DAYS = 182
 #: states in which the arr gave up on a finished download, or wants a person to look at it
 _STUCK = {"importBlocked", "importFailed", "failedPending", "failed"}
 
@@ -137,7 +139,8 @@ class Hub:
         self._torrents = _Kept(3, self._read_torrents)
         self._playing = _Kept(5, self._read_playing)
         self._coming = {"sonarr": _Kept(900, self._read_shows), "radarr": _Kept(900, self._read_movies)}
-        self._weeks: dict[tuple[str, _dt.date], _Kept] = {}
+        self._weeks: dict[tuple[str, _dt.date, int], _Kept] = {}
+        self._past = {a: _Kept(900, lambda a=a: self._read_past(a)) for a in APPS}
         #: shrinking a picture starts ffmpeg, and a page can ask for forty at once
         self._shrinking = threading.Semaphore(2)
 
@@ -157,7 +160,7 @@ class Hub:
     def start_over(self) -> None:
         """Somebody asked for the newest: read everything again on the next question."""
         self.refresh()
-        for kept in (*self._coming.values(), *list(self._weeks.values()), self._playing):
+        for kept in (*self._coming.values(), *self._past.values(), *list(self._weeks.values()), self._playing):
             kept.forget()
 
     # --- downloads -------------------------------------------------------------------
@@ -213,21 +216,35 @@ class Hub:
     def _read_movies(self) -> list[Upcoming]:
         return movies_ahead(self._client("radarr").titles(), _dt.datetime.now(_dt.UTC).date())
 
-    def releases(self, start: _dt.date) -> list[Release]:
-        """What came or comes out in the week from ``start``, soonest first. A day more on both
+    def releases(self, start: _dt.date, days: int = 7) -> list[Release]:
+        """What came or comes out in the days from ``start``, soonest first. A day more on both
         sides, because which day it is depends on the viewer's zone."""
-        found = [r for a in APPS if self._configured(a) for r in self._week(a, start).get() or []]
+        found = [r for a in APPS if self._configured(a) for r in self._week(a, start, days).get() or []]
         return sorted(found, key=lambda r: (r.when, r.title))
 
-    def releases_silent(self, start: _dt.date) -> list[str]:
-        return [a for a in APPS if self._configured(a) and self._week(a, start).get() is None]
+    def releases_silent(self, start: _dt.date, days: int = 7) -> list[str]:
+        return [a for a in APPS if self._configured(a) and self._week(a, start, days).get() is None]
 
-    def _week(self, app: str, start: _dt.date) -> _Kept:
-        return self._weeks.setdefault((app, start), _Kept(300, lambda: self._read_week(app, start)))
+    def missing(self) -> list[Release]:
+        """What can be had at home by now, is wanted and is not there. Newest first. What is only in
+        cinemas is not missing, it is not out yet."""
+        now = _dt.datetime.now(_dt.UTC)
+        found = [r for a in APPS if self._configured(a) for r in self._past[a].get() or []]
+        return sorted((r for r in found if not r.have and r.when <= now and r.what != _IN_CINEMAS),
+                      key=lambda r: r.when, reverse=True)
 
-    def _read_week(self, app: str, start: _dt.date) -> list[Release]:
-        first, last = start - _dt.timedelta(days=1), start + _dt.timedelta(days=8)
-        rows = self._client(app).calendar(first.isoformat(), last.isoformat(), every=True)
+    def _read_past(self, app: str) -> list[Release]:
+        today = _dt.datetime.now(_dt.UTC).date()
+        return self._read_week(app, today - _dt.timedelta(days=_PAST_DAYS), _PAST_DAYS, every=False)
+
+    def _week(self, app: str, start: _dt.date, days: int) -> _Kept:
+        return self._weeks.setdefault((app, start, days), _Kept(300, lambda: self._read_week(app, start, days)))
+
+    def _read_week(self, app: str, start: _dt.date, days: int, every: bool = True) -> list[Release]:
+        first, last = start - _dt.timedelta(days=1), start + _dt.timedelta(days=days + 1)
+        rows = self._client(app).calendar(first.isoformat(), last.isoformat(), every=every)
+        if not every:  # only these are worth looking a number up for
+            rows = [r for r in rows if not r.get("hasFile")]
         if app == "sonarr":
             self.services.numbering.put_on([r for r in rows if r.get("series")])
         make = episode_release if app == "sonarr" else movie_release
@@ -431,8 +448,9 @@ def shows_ahead(
     return out
 
 
+_IN_CINEMAS = "In cinemas"
 _RELEASES = (("digitalRelease", "Out to stream or buy"), ("physicalRelease", "Out on disc"),
-             ("inCinemas", "In cinemas"))
+             ("inCinemas", _IN_CINEMAS))
 
 
 def movies_ahead(movies: list[dict], today: _dt.date) -> list[Upcoming]:

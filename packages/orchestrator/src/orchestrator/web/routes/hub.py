@@ -221,7 +221,7 @@ def away(days: int) -> str:
 def _coming_row(u: Upcoming, tz: ZoneInfo, now: _dt.datetime) -> dict | None:
     """None once its day has passed: from then on it is a download, or missing."""
     row = {"title": u.title, "picture": picture_url(u.app, u.item_id),
-           "banner": picture_url(u.app, u.item_id, "banner"), "what": u.what, "away": "", "when": ""}
+           "banner": picture_url(u.app, u.item_id, "banner"), "what": u.what, "away": "", "when": "", "day": ""}
     if u.when is None:
         return row
     when = u.when.astimezone(tz) if u.timed else u.when
@@ -232,7 +232,7 @@ def _coming_row(u: Upcoming, tz: ZoneInfo, now: _dt.datetime) -> dict | None:
     label = f"{when:%a} {when.day} {when:%b}" + (f" {when.year}" if when.year != today.year else "")
     if u.timed and days <= 30:
         label += f", {when:%H:%M}"
-    return row | {"away": away(days), "when": f"{u.what}, {label}" if u.what else label}
+    return row | {"day": when.date().isoformat(), "away": away(days), "when": f"{u.what}, {label}" if u.what else label}
 
 
 def _coming(request: Request, app: str | None = None) -> tuple[list[dict], list[dict]]:
@@ -256,6 +256,39 @@ def ui_upcoming(request: Request, app: str | None = None) -> HTMLResponse:
         "dated": dated, "undated": undated, "silence": _silence(silent) if silent else ""})
 
 
+@router.get("/ui/missing")
+def ui_missing(request: Request) -> dict:
+    """What is out and wanted but not here, and what is being done about it. Episodes of one show are
+    one line. Only for the app."""
+    services, tz = services_of(request), viewer_zone(request)
+    today = _dt.datetime.now(tz).date()
+    groups: dict[tuple[str, int], list[Release]] = {}
+    for r in services.hub.missing():
+        groups.setdefault((r.app, r.item_id), []).append(r)
+    iec = iec_of(request)
+    queue = {(d.app, d.item_id): d for d in reversed(services.hub.downloads())}
+    rows = []
+    for key, found in groups.items():
+        r, d = found[0], queue.get(key)
+        day = (r.when.astimezone(tz) if r.timed else r.when).date()
+        rows.append({
+            "title": r.title, "picture": picture_url(r.app, r.item_id), "banner": picture_url(r.app, r.item_id, "banner"),
+            "when": " ".join(filter(None, [f"{day:%a} {day.day} {day:%b}", str(day.year) if day.year != today.year else ""])),
+            "more": len(found) - 1, "links": _links(services, r), "day": day.isoformat(), "state": _standing(d, iec),
+        })
+    return {"rows": rows}
+
+
+def _standing(d: Download | None, iec: bool) -> str:
+    """Where a title that is not in the library is, in words."""
+    if d is None:
+        return "Not found yet"
+    if d.state == "paused":
+        return f"Paused, {human_bytes(d.left, iec=iec).replace('.00 ', ' ')} left"
+    return {"running": f"Downloading, {d.pct:.0f}%", "stuck": "Downloaded, but not imported",
+            "done": "Downloaded, being imported"}.get(d.state, "In the download queue")
+
+
 @router.get("/ui/ov-upcoming", response_class=HTMLResponse)
 def ui_ov_upcoming(request: Request) -> HTMLResponse:
     dated, undated = _coming(request)
@@ -267,6 +300,7 @@ def ui_ov_upcoming(request: Request) -> HTMLResponse:
 _WEEK = {"monday": 0, "saturday": 5, "sunday": 6}
 #: how many weeks the calendar goes back and ahead
 _WEEKS = 53
+_MONTHS = 12
 
 
 def _asked_week(text: str | None, today: _dt.date, first_day: int) -> tuple[_dt.date, int]:
@@ -281,38 +315,69 @@ def _asked_week(text: str | None, today: _dt.date, first_day: int) -> tuple[_dt.
     return this + _dt.timedelta(weeks=away), away
 
 
+def _asked_month(text: str | None, today: _dt.date) -> tuple[_dt.date, int]:
+    """Likewise for a month, named by any of its days."""
+    this = today.replace(day=1)
+    try:
+        asked = _dt.date.fromisoformat(text or "")
+        away = (asked.year - this.year) * 12 + asked.month - this.month
+    except ValueError:
+        away = 0
+    away = min(max(away, -_MONTHS), _MONTHS)
+    return _months_on(this, away), away
+
+
+def _months_on(first: _dt.date, n: int) -> _dt.date:
+    years, month = divmod(first.month - 1 + n, 12)
+    return _dt.date(first.year + years, month + 1, 1)
+
+
 def _day_cell(day: _dt.date, releases: list[Release], today: _dt.date) -> dict:
     """Two titles share the square, and a number stands for what does not fit."""
     pictures = list(dict.fromkeys(picture_url(r.app, r.item_id) for r in releases))[:2]
     n = len(releases)
     return {
-        "date": day.isoformat(), "number": day.day, "today": day == today, "pictures": pictures,
+        "date": day.isoformat(), "number": day.day, "count": n, "today": day == today, "pictures": pictures,
         "badge": "" if n <= len(pictures) else f"+{n - 2}" if len(pictures) == 2 else str(n),
         "label": f"{day.day} {day:%B}, {n or 'no'} release{'' if n == 1 else 's'}",
     }
 
 
 @router.get("/ui/calendar", response_class=HTMLResponse)
-def ui_calendar(request: Request, week: str | None = None, app: str | None = None) -> HTMLResponse:
+def ui_calendar(
+    request: Request, week: str | None = None, app: str | None = None, month: str | None = None,
+) -> HTMLResponse:
+    """One week, or with ``month`` the six weeks a month can lie in, so that every month is as tall."""
     services, tz = services_of(request), viewer_zone(request)
     now = _dt.datetime.now(_dt.UTC)
     today = now.astimezone(tz).date()
-    first, place = _asked_week(week, today, _WEEK[services.config.web.week_start])
-    days: dict[_dt.date, list[Release]] = {first + _dt.timedelta(days=n): [] for n in range(7)}
-    for r in services.hub.releases(first):
+    start = _WEEK[services.config.web.week_start]
+    if month is None:
+        at, place = _asked_week(week, today, start)
+        first, length, reach = at, 7, _WEEKS
+        earlier, later = at - _dt.timedelta(weeks=1), at + _dt.timedelta(weeks=1)
+    else:
+        at, place = _asked_month(month, today)
+        first, length, reach = at - _dt.timedelta(days=(at.weekday() - start) % 7), 42, _MONTHS
+        earlier, later = _months_on(at, -1), _months_on(at, 1)
+    days: dict[_dt.date, list[Release]] = {first + _dt.timedelta(days=n): [] for n in range(length)}
+    for r in services.hub.releases(first, length):
         day = (r.when.astimezone(tz) if r.timed else r.when).date()
         if day in days and (app not in APPS or r.app == app):
             days[day].append(r)
     last = first + _dt.timedelta(days=6)
-    silent = services.hub.releases_silent(first)
+    silent = services.hub.releases_silent(first, length)
+    inside = {d: rows for d, rows in days.items() if month is None or d.month == at.month}
     return partial(request, "_calendar.html", {
-        "title": f"{first.day} {first:%b} to {last.day} {last:%b}"
+        "at": at.isoformat(),
+        "title": f"{at:%B %Y}" if month is not None else f"{first.day} {first:%b} to {last.day} {last:%b}"
                  + (f" {last.year}" if last.year != today.year else ""),
         "silence": _silence(silent) if silent else "",
-        "names": [f"{d:%a}" for d in days], "cells": [_day_cell(d, rows, today) for d, rows in days.items()],
-        "chosen": (next((d for d, rows in days.items() if rows), first) if place else today).isoformat(),
-        "earlier": None if place <= -_WEEKS else (first - _dt.timedelta(weeks=1)).isoformat(),
-        "later": None if place >= _WEEKS else (first + _dt.timedelta(weeks=1)).isoformat(),
+        "names": [f"{d:%a}" for d in list(days)[:7]],
+        "cells": [_day_cell(d, rows, today) | {"outside": d not in inside} for d, rows in days.items()],
+        "chosen": (next((d for d, rows in inside.items() if rows), at) if place else today).isoformat(),
+        "earlier": None if place <= -reach else earlier.isoformat(),
+        "later": None if place >= reach else later.isoformat(),
         "lists": [{"date": d.isoformat(), "heading": f"{d:%A} {d.day} {d:%B}", "rows": [{
             "title": r.title, "picture": picture_url(r.app, r.item_id),
             "time": f"{r.when.astimezone(tz):%H:%M}" if r.timed else "", "have": r.have, "what": r.what,

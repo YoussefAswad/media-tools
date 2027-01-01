@@ -12,7 +12,7 @@ Composes `mkvprune` (as a subprocess) and `mediacore` (as a library).
 ```
 core            queue, ledger, wan_usage, devices, quota, metrics, alerts, services, runner, titles
 steps/          the per-file pipeline, one class per step   (see CLAUDE.md)
-library/        index / estimate / scan / queued            — the Library tab's data
+library/        index / estimate / scan / queued            — the Clean-up page's data
 quota.py        WAN usage -> per-person quotas (pure)       — the Quota tab's arithmetic
 monitor/        disk / docker / system / smart / wan        — one class per monitored source
 web/

@@ -80,4 +80,9 @@ select.small { width: auto; max-width: 52%; min-height: 38px; font-size: 14px; }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .card > .btns { margin-top: 10px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+/* a line that leads to a page behind this one */
+.go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; }
+.go > span { display: grid; gap: 1px; }
+.go .muted { font-size: 14px; }
+.go strong { font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

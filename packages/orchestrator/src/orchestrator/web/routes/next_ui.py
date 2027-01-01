@@ -5,6 +5,7 @@ routes as data, so nothing here knows about jobs or downloads. Source: ``package
 
 from __future__ import annotations
 
+import json
 import re
 
 from fastapi import APIRouter, Depends, Request
@@ -27,6 +28,16 @@ class Assets(StaticFiles):
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
+
+
+@router.get("/manifest.json")
+def manifest(bar: str = "") -> dict:
+    """What a phone installs. ``bar`` is the background of the chosen colour, as rrggbb: Firefox paints
+    the phone's bar from here and not from the page."""
+    told = json.loads((deps.STATIC_DIR / "manifest.json").read_text())
+    if re.fullmatch(r"[0-9a-f]{6}", bar):
+        told |= {"theme_color": f"#{bar}", "background_color": f"#{bar}"}
+    return told
 
 
 @router.post("/refresh")

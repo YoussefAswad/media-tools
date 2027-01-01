@@ -4,6 +4,7 @@
   import { fade, fly, slide } from "svelte/transition";
   import { act, keep, Panel, read } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
+  import Icon from "../lib/Icon.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
   import { finding, found, open } from "../lib/sheet.svelte.js";
@@ -20,6 +21,7 @@
   const speed = new Panel("/ui/speed", 60);
   const active = new Panel("/ui/active", 3);
   const done = new Panel("/ui/history", 10);
+  const files = new Panel("/ui/library-summary", 60);
 
   let q = $state("");
   let app = $state("");
@@ -44,7 +46,7 @@
     active.ask(ask("/ui/active"));
     done.ask(ask("/ui/history", { result }));
   }
-  $effect(() => { changed; return keep([worker, failed, stuck, queue, speed, paused, active, done], on); });
+  $effect(() => { changed; return keep([worker, failed, stuck, queue, speed, paused, active, done, files], on); });
 
   // came from somewhere else with something to look for
   $effect(() => { const words = found(aim); if (words != null) untrack(() => { q = words; narrow(); }); });
@@ -195,6 +197,13 @@
     {#if !active.data.running.length && !active.data.waiting.length}<p class="muted">{active.data.narrowed ? "Nothing running or waiting matches." : active.data.paused ? "Processing is paused, and nothing is waiting." : "Nothing to do. New downloads start here on their own."}</p>{/if}
   {/if}<Wait panel={active} height={46} />
 </section>
+
+{#if files.data}
+  {@const c = files.data.c}
+  <section class="card">
+    <a class="go" href="/library"><span><strong>Clean-up</strong><span class="muted">{files.data.running.length ? "Scanning the library" : !c.total ? "No files looked at yet" : c.needs ? `${c.needs} of ${c.total} files could be cleaned up` : `All ${c.total} files are fine`}{!files.data.running.length && files.data.last_scan ? `, checked ${files.data.last_scan}` : ""}</span></span><Icon name="right" /></a>
+  </section>
+{/if}
 
 <section class="card">
   <div class="head2"><h2>Finished</h2><Segments label="Result" bind:value={result} onpick={narrow} options={[["", "All"], ["changed", "Changed"], ["problem", "Problems"]]} /></div>

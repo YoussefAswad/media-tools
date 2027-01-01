@@ -1,13 +1,15 @@
 // What lies on top of the tabs: a page that slid in from the side, and the sheet that comes up
 // from the bottom. Each is a step in the browser's history, so the phone's back button undoes it.
-export const PAGES = { upcoming: "/upcoming", settings: "/config", downloads: "/downloads", plan: "/plan" };
+export const PAGES = { library: "/library", settings: "/config", downloads: "/downloads", plan: "/plan" };
 
 const asked = Object.keys(PAGES).find((id) => PAGES[id] === location.pathname);
 // a reload with the sheet open starts without it
 if (history.state?.sheet) history.replaceState({ ...history.state, sheet: false }, "");
+// left by an older version of the app, in which another page could lie here
+if (history.state?.page && !PAGES[history.state.page]) history.replaceState(null, "");
 // opened by its address: a tab lies under it, so there is somewhere to go back to
 if (asked && !history.state?.page) {
-  const tab = ["downloads", "plan"].includes(asked) ? "/internet" : "/";
+  const tab = { downloads: "/internet", plan: "/internet", library: "/jobs" }[asked] ?? "/";
   history.replaceState(null, "", tab);
   history.pushState({ page: asked, depth: 1, tab }, "", PAGES[asked]);
 }

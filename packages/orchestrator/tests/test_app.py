@@ -848,6 +848,12 @@ def test_the_site_can_be_installed_on_a_phone(client):
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
 
 
+@pytest.mark.parametrize(("bar", "colour"), [("0d1521", "#0d1521"), ("", "#161221"), ("red;}", "#161221")])
+def test_the_phones_bar_has_the_chosen_colour(client, bar, colour):
+    told = client.get("/manifest.json", params={"bar": bar}).json()
+    assert told["theme_color"] == told["background_color"] == colour and told["id"] == "/"
+
+
 @pytest.mark.parametrize("path", ["/", "/jobs", "/library", "/internet", "/downloads", "/monitoring"])
 def test_pages_start_as_skeletons_and_hold_their_height(client, path):
     html = client.get(path).text

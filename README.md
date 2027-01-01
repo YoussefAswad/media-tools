@@ -29,7 +29,7 @@ the pipeline for that file:
 5. **Jellyfin refresh** — re-probe the changed item so its track list and size are not stale.
 6. **status** — post an ntfy rollup of what happened.
 
-A **Library tab** covers the back catalogue: a scan job walks the configured roots, records what
+A **Clean-up page**, opened from Activity, covers the back catalogue: a scan job walks the configured roots, records what
 the pipeline *would* do to each file (probe + a pure `decide()` — nothing is rewritten), and
 queueing any subset of it is a separate, explicit click.
 

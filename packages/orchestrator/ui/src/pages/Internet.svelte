@@ -142,8 +142,6 @@
   .person { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 9px 8px; border-radius: 12px; background: none; color: inherit; text-align: left; transition: background .25s; }
   .person:active { background: var(--raise); transition: none; }
   .member { width: calc(100% - 6px); margin-left: 14px; }
-  .go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; }
-  .go > span { display: grid; gap: 1px; } .go .muted { font-size: 14px; }
   strong { font-weight: 500; overflow-wrap: anywhere; }
   .mid { align-items: center; padding: 6px 0; }
   .long { min-width: 0; overflow-wrap: anywhere; }

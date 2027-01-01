@@ -101,7 +101,7 @@
   });
 </script>
 
-<Head title="Library" text="What could be cleaned up on the disk" />
+<Head title="Clean-up" text="What could go from the files on the disk" back />
 
 <section class="card">
   {#if sum.data}

@@ -1,6 +1,6 @@
 <script>
   // A title with its poster. Pressing it opens the details, and the poster goes along.
-  let { picture, title, side = "", text = "", bad = false, big = false, dot = false, onopen = null, href = null, children = null, before = null, after = null } = $props();
+  let { picture, title, side = "", text = "", bad = false, big = false, dot = false, onopen = null, href = null, onside = null, sidename = "", children = null, before = null, after = null } = $props();
   let img = $state();
 </script>
 
@@ -10,7 +10,7 @@
   {@render before?.()}
   {#if picture}<img bind:this={img} class="poster" src={picture} alt="" decoding="async" />{/if}
   <div class="grow">
-    <div class="line"><strong>{title}</strong>{#if side}<span class="side">{side}</span>{/if}</div>
+    <div class="line"><strong>{title}</strong>{#if side}{#if onside}<button class="side" aria-label={sidename} onclick={onside}>{side}</button>{:else}<span class="side">{side}</span>{/if}{/if}</div>
     {#if text}<p class:bad>{#if dot}<i class="dot ok"></i>{/if}{text}</p>{/if}
     {@render children?.()}
   </div>
@@ -28,6 +28,7 @@
   .grow { flex: 1; min-width: 0; pointer-events: none; }
   .grow :global(button), .grow :global(a) { pointer-events: auto; }
   strong { font-weight: 500; overflow-wrap: anywhere; }
+  button.side { padding: 10px 0 10px 14px; margin: -10px 0; background: none; color: var(--accent) !important; }
   .side { color: var(--muted); white-space: nowrap; font-size: 13.5px; }
   p { margin: 1px 0 0; color: var(--muted); font-size: 14px; }
 </style>

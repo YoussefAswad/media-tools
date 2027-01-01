@@ -16,9 +16,21 @@ export function choose(id) {
   paint(id);
 }
 
+/** Any colour the page knows, such as oklch(), as #rrggbb. */
+function hex(colour) {
+  const one = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  one.fillStyle = colour;
+  one.fillRect(0, 0, 1, 1);
+  return "#" + [...one.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, "0")).join("");
+}
+
 export function paint(id = colour()) {
   document.documentElement.dataset.colour = id;
-  // the bar of the browser around the app
-  const bg = getComputedStyle(document.body).backgroundColor;
+  // the bar of the browser around the app, and that of the phone: Firefox takes the latter from the
+  // manifest, which it reads at every start and uses from the next one on
+  const bg = hex(getComputedStyle(document.body).backgroundColor);
+  const manifest = document.querySelector('link[rel="manifest"]');
+  const href = `/manifest.json?bar=${bg.slice(1)}`;
+  if (manifest && manifest.getAttribute("href") !== href) manifest.setAttribute("href", href);
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) if (matchMedia(m.media).matches) m.content = bg;
 }

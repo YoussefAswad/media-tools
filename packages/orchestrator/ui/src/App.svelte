@@ -19,8 +19,8 @@
   import System from "./pages/System.svelte";
   import Upcoming from "./pages/Upcoming.svelte";
 
-  const TABS = [["overview", "Overview", Overview, "/"], ["activity", "Activity", Activity, "/jobs"], ["library", "Library", Library, "/library"], ["internet", "Internet", Internet, "/internet"], ["system", "System", System, "/monitoring"]];
-  const OVER = { upcoming: Upcoming, settings: Settings, downloads: Downloads, plan: Plan };
+  const TABS = [["overview", "Overview", Overview, "/"], ["activity", "Activity", Activity, "/jobs"], ["upcoming", "Coming up", Upcoming, "/upcoming"], ["internet", "Internet", Internet, "/internet"], ["system", "System", System, "/monitoring"]];
+  const OVER = { library: Library, settings: Settings, downloads: Downloads, plan: Plan };
   const apps = new Panel("/ui/ov-apps", 60);
   let row = $state();
   const jobIn = (path) => path.match(/^\/jobs\/([^/]+)$/)?.[1];

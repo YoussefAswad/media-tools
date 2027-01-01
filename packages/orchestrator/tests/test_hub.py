@@ -431,3 +431,31 @@ def test_pausing_all_leaves_out_what_is_not_running(client) -> None:
 def test_pausing_all_with_nothing_running_asks_nothing(client) -> None:
     client.arrs["radarr"].rows.clear()
     assert client.post("/queue/stop-all").status_code == 303 and not client.services.qbit.calls
+
+
+def test_a_month_is_six_whole_weeks(client) -> None:
+    client.arrs["sonarr"]._calendar = [_on("2027-02-14", 1, 1), _on("2027-02-14", 2, 1)]
+    month = client.get("/ui/calendar", params={"month": "2027-02-20"}, headers={"accept": "application/json"}).json()
+    assert (month["title"], month["at"], month["earlier"], month["later"]) == (
+        "February 2027", "2027-02-01", "2027-01-01", "2027-03-01")
+    assert len(month["cells"]) == len(month["lists"]) == 42 and len(month["names"]) == 7
+    assert sum(not c["outside"] for c in month["cells"]) == 28
+    assert month["chosen"] == "2027-02-14" and next(c for c in month["cells"] if c["date"] == "2027-02-14")["count"] == 2
+
+
+@pytest.mark.parametrize("month", ["junk", "1950-01-01", "9999-12-31", ""])
+def test_an_impossible_month_stays_within_reach(client, month) -> None:
+    at = client.get("/ui/calendar", params={"month": month}, headers={"accept": "application/json"}).json()["at"]
+    assert abs(int(at[:4]) - NOW.year) <= 1
+
+
+def test_out_but_not_here(client) -> None:
+    client.arrs["sonarr"]._calendar = [e | {"monitored": True} for e in (
+        _airs(-9, 1, 8), _airs(-2, 2, 8), _airs(-3, 1, 5, hasFile=True), _airs(3, 1, 4))]
+    day = lambda n: f"{(NOW + _dt.timedelta(days=n)).date()}T00:00:00Z"  # noqa: E731
+    film = {"monitored": True, "hasFile": False, "year": 2026}
+    client.arrs["radarr"]._calendar = [film | {"id": 9, "title": "Paper Boats", "digitalRelease": day(-20)},
+                                       film | {"id": 10, "title": "Only Shown", "inCinemas": day(-20)}]
+    show, boats = client.get("/ui/missing").json()["rows"]
+    assert (show["more"], show["state"]) == (1, "Not found yet") and show["title"].startswith("Show 8 ")
+    assert boats["title"] == "Paper Boats (2026)" and boats["state"] == "Downloading, 60%"
