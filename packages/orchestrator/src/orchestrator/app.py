@@ -17,8 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from mediacore.config import find_default_config
 
 from orchestrator.services import build_services
-from orchestrator.web.deps import STATIC_DIR
-from orchestrator.web.routes import ROUTERS
+from orchestrator.web.deps import NEXT_DIR, STATIC_DIR
+from orchestrator.web.routes import ROUTERS, next_ui
 from orchestrator.worker import Worker
 
 log = logging.getLogger(__name__)
@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="media-orchestrator", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/next-assets", next_ui.Assets(directory=str(NEXT_DIR), check_dir=False), name="next-assets")
 for router in ROUTERS:
     app.include_router(router)
 

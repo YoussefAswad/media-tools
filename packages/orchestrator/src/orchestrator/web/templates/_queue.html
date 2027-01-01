@@ -1,0 +1,16 @@
+{% from "_picture.html" import poster %}
+{% if silence %}<p class="bad">{{ silence }}</p>{% endif %}
+{% if rows %}
+<ul class="rows">
+  {% for r in rows %}
+  <li class="titled">{{ poster(r.picture) }}<div class="grow">
+    <div class="line"><span class="name">{{ r.d.title }}</span><span class="amount">{{ r.d.pct|round|int }}% of {{ r.d.size|size }}</span></div>
+    <div class="meter" role="progressbar" aria-label="{{ r.d.title }}" aria-valuenow="{{ r.d.pct|round|int }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ r.d.pct }}%"></i></div>
+    <p class="{{ 'bad' if r.d.state == 'stuck' else 'muted' }}">{{ r.words }}</p>
+    {% if r.d.state in ("running", "stalled", "waiting") %}<div class="btns"><form method="post" action="/queue/{{ r.d.hash }}/stop"><button class="btn plain" aria-label="Pause {{ r.d.title }}">Pause</button></form></div>{% endif %}
+  </div></li>
+  {% endfor %}
+</ul>
+{% elif not silence %}
+<p class="muted">{{ "No running download matches." if narrowed else "Nothing is downloading." }}</p>
+{% endif %}

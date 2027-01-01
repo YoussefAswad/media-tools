@@ -47,6 +47,32 @@ class ArrClient:
         r.raise_for_status()
         return r.json()
 
+    # --- queue, calendar and pictures -------------------------------------------------
+    def calendar(self, start: str, end: str, *, every: bool = False) -> list[dict[str, Any]]:
+        """What comes out between two days. ``every`` includes what is not monitored."""
+        return self._get("/api/v3/calendar", params={
+            "start": start, "end": end, "includeSeries": "true", "unmonitored": str(every).lower()}) or []
+
+    def queue(self) -> list[dict[str, Any]]:
+        """Every row of the download queue, each with its title. A season pack is a row per episode."""
+        include = {"includeMovie": "true"} if self.app == "radarr" else {
+            "includeSeries": "true", "includeEpisode": "true"}
+        return self._get("/api/v3/queue", params={"pageSize": 1000, **include}).get("records") or []
+
+    def replace_download(self, queue_id: int) -> None:
+        """Delete a download, never take that release again, and let the arr look for another."""
+        r = self.session.delete(
+            f"{self.base_url}/api/v3/queue/{queue_id}", timeout=self.timeout,
+            params={"removeFromClient": "true", "blocklist": "true", "skipRedownload": "false"},
+        )
+        r.raise_for_status()
+
+    def picture(self, item_id: int, name: str) -> bytes | None:
+        """One of the title's pictures (``poster-250.jpg``), or None when it has none."""
+        r = self.session.get(
+            f"{self.base_url}/api/v3/mediacover/{item_id}/{name}", timeout=self.timeout)
+        return r.content if r.ok and r.content else None
+
     # --- commands -------------------------------------------------------------------
     def command(self, name: str, **body: Any) -> dict[str, Any]:
         return self._post("/api/v3/command", json={"name": name, **body})
@@ -115,6 +141,9 @@ class SonarrClient(ArrClient):
 
     def series(self, series_id: int) -> dict[str, Any]:
         return self._get(f"/api/v3/series/{series_id}")
+
+    def episodes(self, series_id: int, season: int) -> list[dict[str, Any]]:
+        return self._get("/api/v3/episode", params={"seriesId": series_id, "seasonNumber": season}) or []
 
     def episodes_of_file(self, series_id: int, path: str) -> list[dict[str, Any]]:
         """The episodes Sonarr has this file linked to, by its path as Sonarr sees it."""

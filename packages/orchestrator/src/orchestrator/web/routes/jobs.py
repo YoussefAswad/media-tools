@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from orchestrator.queue import CANCELED, DEAD, DONE, FAILED, PROCESSING, QUEUED, Job
 from orchestrator.util import human_duration
-from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
+from orchestrator.web.deps import back, has_arrs, page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import viewer_zone, when_label
 from orchestrator.web.outcomes import NOTHING, TOOL_WORDS, outcome, step_text
 from orchestrator.web.presenters import (
@@ -30,7 +30,7 @@ _HISTORY_SHOWN = 25
 
 @router.get("/jobs", response_class=HTMLResponse)
 def jobs_page(request: Request) -> HTMLResponse:
-    return page(request, "jobs.html", {})
+    return page(request, "jobs.html", {"arrs": has_arrs(request)})
 
 
 @router.get("/ui/worker", response_class=HTMLResponse)
@@ -64,13 +64,15 @@ def jobs_retry_dead(request: Request) -> Response:
 @router.get("/ui/active", response_class=HTMLResponse)
 def ui_active(request: Request, q: str | None = None, app: str | None = None) -> HTMLResponse:
     """What is running, then what is waiting in the order it will be picked up."""
-    queue, tz = services_of(request).queue, viewer_zone(request)
+    services, tz = services_of(request), viewer_zone(request)
+    queue, picture = services.queue, services.hub.job_picture
     waiting = app_filter(
         queue.list(statuses=(QUEUED,), q=q, limit=_ALL, oldest_first=True), app)
     return partial(request, "_active.html", {
-        "running": [running_row(j) for j in
+        "running": [running_row(j, picture(j)) for j in
                     app_filter(queue.list(statuses=(PROCESSING,), q=q), app)],
-        "waiting": [{"id": j.id, "label": job_title(j), "note": waiting_note(j, tz)}
+        "waiting": [{"id": j.id, "label": job_title(j), "note": waiting_note(j, tz),
+                     "picture": picture(j)}
                     for j in waiting[:_WAITING_SHOWN]],
         "more": max(0, len(waiting) - _WAITING_SHOWN),
         "paused": queue.is_paused(), "narrowed": bool(q or app),
@@ -112,11 +114,13 @@ def ui_history(
     for job in look_at:
         kind, text = _result(job, actions.get(job.id, []))
         if not result or kind == result:
-            rows.append({"id": job.id, "label": job_title(job), "text": text,
+            rows.append({"id": job.id, "job": job, "label": job_title(job), "text": text,
                          "failed": kind == "problem", "when": when_label(job.updated_at, tz)})
     total = len(rows) if result else len(jobs)
     if result:
         rows = rows[first : first + _HISTORY_SHOWN]
+    for row in rows:
+        row["picture"] = services.hub.job_picture(row.pop("job"))
     return partial(request, "_history.html", {
         "rows": rows, "narrowed": bool(q or app or result),
         "pager": pager(page, _HISTORY_SHOWN, total),

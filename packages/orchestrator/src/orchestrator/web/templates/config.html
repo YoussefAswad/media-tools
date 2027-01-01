@@ -34,4 +34,4 @@
 {% if login %}<form method="post" action="/logout"><button class="btn plain">Sign out</button></form>{% endif %}
 {% endblock %}
 
-{% block scripts %}<script src="/static/yaml.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('yaml.js') }}"></script>{% endblock %}

@@ -20,7 +20,7 @@ web/
   presenters.py domain objects -> template shapes (tones, human strings, row dicts)
   routes/       one router per tab
   templates/    Jinja2, server-rendered
-  static/       poll.js, library.js, yaml.js, app.css
+  static/       poll.js, actions.js, library.js, yaml.js, app.css
 ```
 
 ## The UI is server-rendered HTML over a polling layer
@@ -47,6 +47,10 @@ its chips `data-<name>="<value>"`, and name the group in the panel's `data-chip-
 route receives `<name>` as a query parameter.
 
 Things worth knowing:
+
+- **A form inside a panel acts in place** (`actions.js`): it is sent in the background and every panel
+  fetches again. Add `data-stay` for the same outside a panel. The route stays an ordinary
+  POST-redirect-GET; a redirect to another page is followed, and an error card becomes a short message.
 
 - **Timed refreshes stop while the page is hidden**, and skip a panel whose form field has focus.
 

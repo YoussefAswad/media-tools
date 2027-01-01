@@ -10,3 +10,5 @@ dist/
 /state/
 deploy/state/
 config.local.yaml
+node_modules/
+packages/orchestrator/src/orchestrator/web/next/

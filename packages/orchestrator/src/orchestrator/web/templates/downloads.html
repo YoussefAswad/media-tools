@@ -47,7 +47,7 @@
         </select></label>
     </div>
     <details class="fold"><summary>Add a download by hand</summary>
-      <form method="post" action="/downloads/add" class="stack">
+      <form method="post" action="/downloads/add" class="stack" data-stay>
         <input type="hidden" name="tz" value="{{ tz }}">
         <label class="wide">Name<input name="name" required></label>
         <label class="wide">Kind
@@ -64,4 +64,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/internet.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('internet.js') }}"></script>{% endblock %}

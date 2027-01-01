@@ -1,8 +1,9 @@
+{% from "_picture.html" import poster %}
 {% include "_running.html" %}
 {% if waiting %}
 <ul class="rows">
   {% for j in waiting %}
-  <li class="line mid">
+  <li class="line mid">{{ poster(j.picture, true) }}
     <div class="grow"><a class="name" href="/jobs/{{ j.id }}">{{ j.label }}</a>
       {% if j.note %}<p class="muted">{{ j.note }}</p>{% endif %}</div>
     <form method="post" action="/jobs/{{ j.id }}/cancel"><button class="btn plain" aria-label="Cancel {{ j.label }}">Cancel</button></form>

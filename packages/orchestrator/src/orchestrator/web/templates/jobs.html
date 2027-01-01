@@ -15,6 +15,15 @@
 </div>
 
 <div data-src="/ui/failed" data-interval="5000" data-searchable></div>
+<div data-src="/ui/queue-stuck" data-interval="30000"></div>
+
+{% if arrs %}
+<section class="card" id="downloading">
+  <h2>Downloading</h2>
+  <div data-src="/ui/queue" data-interval="5000" data-searchable>{{ skel(1) }}</div>
+  <div data-src="/ui/queue-paused" data-interval="30000" data-searchable></div>
+</section>
+{% endif %}
 
 <section class="card">
   <h2>Now and next</h2>

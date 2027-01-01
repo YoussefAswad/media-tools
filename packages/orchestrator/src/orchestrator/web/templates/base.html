@@ -17,8 +17,8 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#171d25" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/heights.js"></script>
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('heights.js') }}"></script>
 </head>
 <body>
   <header class="topbar">
@@ -38,7 +38,9 @@
   <main>
     {% block content %}{% endblock %}
   </main>
-  <script src="/static/poll.js"></script>
+  <p id="note" class="note-bar" role="status"></p>
+  <script src="{{ asset('poll.js') }}"></script>
+  <script src="{{ asset('actions.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

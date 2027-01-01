@@ -1,0 +1,15 @@
+{% if rows %}
+<section class="card alert" aria-label="Not imported">
+  <h2>{{ rows|length }} download{{ "" if rows|length == 1 else "s" }} could not be imported</h2>
+  <ul class="rows">
+    {% for r in rows %}
+    <li><strong>{{ r.d.title }}</strong>
+      <p>{{ r.app }}: {{ (r.d.reason or "no reason given")|truncate(240) }}</p>
+      <div class="btns">
+        <form method="post" action="/queue/{{ r.d.hash }}/replace" onsubmit="return confirm('Delete this download and look for another one? The new one can start right away and use the internet plan.')"><button class="btn plain">Remove and find another</button></form>
+        {% if r.url %}<a class="btn plain" href="{{ r.url }}/activity/queue" target="_blank" rel="noopener">Open {{ r.app }}</a>{% endif %}
+      </div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

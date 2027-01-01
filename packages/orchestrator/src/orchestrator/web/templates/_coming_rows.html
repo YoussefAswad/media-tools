@@ -1,0 +1,9 @@
+{% from "_picture.html" import poster %}
+{# Titles with a date. Takes `rows`. #}
+<ul class="rows">
+  {% for r in rows %}
+  <li class="titled">{{ poster(r.picture) }}<div class="grow">
+    <div class="line"><span class="name">{{ r.title }}</span><span class="muted nowrap">{{ r.away }}</span></div>
+    <p class="muted">{{ r.when }}</p></div></li>
+  {% endfor %}
+</ul>

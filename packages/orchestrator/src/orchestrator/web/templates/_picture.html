@@ -1,0 +1,4 @@
+{# A title's poster beside its row. Takes an address, or None for a row that has no title. #}
+{% macro poster(url, small=false) -%}
+{% if url %}<img class="poster{{ ' small' if small }}" src="{{ url }}" alt="" loading="lazy" width="{{ 40 if small else 56 }}" height="{{ 60 if small else 84 }}">{% endif %}
+{%- endmacro %}

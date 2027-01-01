@@ -1,0 +1,10 @@
+{% if rows %}
+<section class="card">
+  <h2>Apps</h2>
+  <div class="apps">
+    {% for a in rows %}
+    <a href="{{ a.url }}" target="_blank" rel="noopener">{% if a.icon %}<picture>{% if a.dark %}<source media="(prefers-color-scheme: dark)" srcset="/app-icon/{{ a.icon }}-dark.png">{% endif %}<img src="/app-icon/{{ a.icon }}.png" alt="" width="26" height="26"></picture>{% endif %}<span>{{ a.name }}</span>{% if a.tone %}<i class="dot {{ a.tone }}" role="img" aria-label="{{ a.state }}"></i>{% endif %}</a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

@@ -145,6 +145,8 @@ class WebConfig(BaseModel):
     #: names are from when this was HTTP basic auth.)
     basic_auth_user: str | None = None
     basic_auth_password: str | None = None
+    #: first day of the week in the calendar.
+    week_start: Literal["saturday", "sunday", "monday"] = "monday"
 
 
 class CoreConfig(BaseModel):

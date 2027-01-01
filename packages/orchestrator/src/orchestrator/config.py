@@ -625,6 +625,29 @@ _LEGACY_TOGGLES = {
 }
 
 
+class AppLink(BaseModel):
+    """A link to another service, shown with its icon on the Overview."""
+
+    name: str
+    url: str
+    #: picture in the ``icons`` folder beside the config file, without ``.png``. Unset = the name in
+    #: lower case, without spaces. A second file ending in ``-dark`` is used on dark screens.
+    icon: str | None = None
+    #: container whose state the dot shows. Unset = no dot.
+    container: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _web_address(cls, v: str) -> str:
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("url must start with http:// or https://")
+        return v
+
+    @property
+    def icon_name(self) -> str:
+        return self.icon or self.name.lower().replace(" ", "")
+
+
 class OrchestratorConfig(CoreConfig):
     server: ServerConfig = ServerConfig()
     #: system monitoring (watched disks, thresholds, alert timing).
@@ -633,6 +656,8 @@ class OrchestratorConfig(CoreConfig):
     library: LibraryConfig = LibraryConfig()
     #: seasonal-shift show offsets (matched to a Sonarr series by ``name``).
     shows: list[ShowConfig] = Field(default_factory=list)
+    #: links to the other services, in the order the Overview shows them.
+    apps: list[AppLink] = Field(default_factory=list)
     #: who the household's bandwidth counts for (the Quota tab).
     quotas: QuotasConfig = QuotasConfig()
 

@@ -10,11 +10,13 @@ from orchestrator.web.routes import (
     dashboard,
     downloads,
     health,
+    hub,
     internet,
     jobs,
     library,
     login,
     monitoring,
+    next_ui,
     people,
     webhooks,
 )
@@ -26,12 +28,14 @@ ROUTERS = [
     login.router,
     dashboard.router,
     jobs.router,
+    hub.router,
     library.router,
     downloads.router,
     internet.router,
     people.router,
     monitoring.router,
     config.router,
+    next_ui.router,
 ]
 
 __all__ = ["ROUTERS"]

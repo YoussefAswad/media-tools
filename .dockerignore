@@ -13,3 +13,5 @@ deploy/**/state
 CLAUDE.md
 .claude
 **/.env*
+**/node_modules
+packages/orchestrator/src/orchestrator/web/next

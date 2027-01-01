@@ -26,6 +26,7 @@ from mediacore.tmdb import TmdbClient
 from orchestrator.alerts import AlertEngine, Channel, InAppChannel, NtfyChannel
 from orchestrator.config import OrchestratorConfig, QuotasConfig, load_orchestrator_config
 from orchestrator.devices import Directory
+from orchestrator.hub import Hub
 from orchestrator.ledger import Ledger, QuotaPeriods
 from orchestrator.library import LibraryIndex
 from orchestrator.metrics import Metrics
@@ -66,6 +67,8 @@ class Services:
     titles: TitleIndex = field(init=False)
     #: the one choke point every notification goes through (policy + de-dupe + delivery).
     notify: Notifications = field(init=False)
+    #: what Sonarr, Radarr, qBittorrent and Jellyfin are doing right now, for the pages.
+    hub: Hub = field(init=False)
     qbit: QbitClient | None = None
     jellyfin: JellyfinClient | None = None
     tmdb: TmdbClient | None = None
@@ -79,6 +82,7 @@ class Services:
     def __post_init__(self) -> None:
         self.titles = TitleIndex(self)
         self.notify = Notifications(self)
+        self.hub = Hub(self)
 
     def _wan_deps(self) -> WanDeps:
         """The WAN source's two non-config dependencies: where to write, and the pause flag."""
@@ -214,6 +218,7 @@ class Services:
                 JellyfinClient.from_config(new_cfg.jellyfin) if new_cfg.jellyfin else None
             )
             self.tmdb = TmdbClient.from_config(new_cfg.tmdb)
+            self.hub = Hub(self)
             # Rebuild every source against the new config, and drop the snapshot of any source
             # that is now switched off — keeping it would render stale numbers as if they were
             # live, which is exactly what the ok flag exists to prevent.

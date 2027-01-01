@@ -93,7 +93,9 @@ class TitleIndex:
             return len(self._entries)
 
     def _ensure_fresh(self) -> None:
-        if not self._entries or (time.monotonic() - self._loaded_at) > self.ttl_s:
+        # an empty index is retried soon, but not by every row of a page while the arrs are down
+        keep = self.ttl_s if self._entries else min(60.0, self.ttl_s)
+        if not self._loaded_at or (time.monotonic() - self._loaded_at) > keep:
             self.refresh()
 
     def lookup(self, local_path: str) -> TitleInfo | None:

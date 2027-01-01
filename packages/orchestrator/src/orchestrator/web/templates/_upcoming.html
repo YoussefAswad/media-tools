@@ -1,0 +1,10 @@
+{% from "_picture.html" import poster %}
+{% if silence %}<section class="card alert"><h2>{{ silence }}</h2><p>This list may be incomplete.</p></section>{% endif %}
+<section class="card"><h2>With a date</h2>
+  {% if dated %}{% with rows = dated %}{% include "_coming_rows.html" %}{% endwith %}{% else %}<p class="muted">Nothing has a date yet.</p>{% endif %}
+</section>
+{% if undated %}
+<section class="card"><h2>Announced, no date yet</h2>
+  <ul class="rows">{% for r in undated %}<li class="titled mid">{{ poster(r.picture, true) }}<div class="grow"><span class="name">{{ r.title }}</span>{% if r.what %}<p class="muted">{{ r.what }}</p>{% endif %}</div></li>{% endfor %}</ul>
+</section>
+{% endif %}

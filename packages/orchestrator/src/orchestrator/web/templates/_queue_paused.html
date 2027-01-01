@@ -1,0 +1,14 @@
+{% from "_picture.html" import poster %}
+{% macro row(r) %}
+<li class="titled mid">{{ poster(r.picture, true) }}
+  <div class="grow"><span class="name">{{ r.d.title }}</span><p class="muted">{{ r.kind }}, {{ r.d.left|size }}{% if r.d.pct >= 1 %} left{% endif %}</p></div>
+  <form method="post" action="/queue/{{ r.d.hash }}/start" data-confirm="Download {{ r.d.title }}? It uses {{ r.d.left|size }} of the internet plan{% if plan %}, which has {{ plan }} left{% endif %}."
+        onsubmit="return confirm(this.dataset.confirm)"><button class="btn plain" aria-label="Resume {{ r.d.title }}">Resume</button></form></li>
+{% endmacro %}
+{% if rows %}
+<details class="fold" data-key="paused"{% if narrowed %} open{% endif %}><summary>{{ rows|length + rest|length }} paused, {{ total|size }} to download</summary>
+  <ul class="rows">{% for r in rows %}{{ row(r) }}{% endfor %}</ul>
+  {% if rest %}<details class="fold" data-key="paused-rest"{% if narrowed %} open{% endif %}><summary>Show the other {{ rest|length }}</summary>
+    <ul class="rows">{% for r in rest %}{{ row(r) }}{% endfor %}</ul></details>{% endif %}
+</details>
+{% endif %}

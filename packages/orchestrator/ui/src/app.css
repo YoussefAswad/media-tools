@@ -1,0 +1,68 @@
+:root, [data-colour="blue"] {
+  color-scheme: light dark;
+  --bg: light-dark(#edf2f9, #0d1521); --card: light-dark(#ffffff, #172233); --raise: light-dark(#e4ecf7, #233249);
+  --fg: light-dark(#131b27, #e9f0fa); --muted: light-dark(#52617a, #9fb2cc); --track: light-dark(#d6e0ee, #2d3f5a);
+  --btn: light-dark(#131b27, #e9f0fa); --on-btn: light-dark(#fff, #0d1521);
+  --accent: light-dark(#1d5fd8, #7fb6ff); --on-accent: light-dark(#fff, #0b1626); --mark: light-dark(#2f74ee, #4c95ff);
+  --tint: light-dark(#d3e3ff, #1f4377); /* what is chosen: a colour, not a white block */
+  --neutral: light-dark(#7c8ca5, #7d90ad); --ok: light-dark(#1d7a46, #57d98d); --warn: light-dark(#915700, #fbbf24); --fail: light-dark(#b3261e, #ff8a84);
+  --alert: light-dark(#fde6e4, #3a1c26);
+  --spring: cubic-bezier(.2, .9, .25, 1);
+}
+/* The other colours: one recipe, a hue for the surfaces (--h) and one for the accent (--a), and how
+   strongly the surfaces are tinted (--c). The lightnesses stay, so text is as readable in each. */
+[data-colour]:not([data-colour="blue"]) {
+  --bg: light-dark(oklch(.96 calc(.012 * var(--c)) var(--h)), oklch(var(--dark, .195) calc(.026 * var(--c)) var(--h)));
+  --card: light-dark(#fff, oklch(.25 calc(.032 * var(--c)) var(--h)));
+  --raise: light-dark(oklch(.94 calc(.017 * var(--c)) var(--h)), oklch(.315 calc(.043 * var(--c)) var(--h)));
+  --track: light-dark(oklch(.9 calc(.022 * var(--c)) var(--h)), oklch(.365 calc(.05 * var(--c)) var(--h)));
+  --fg: light-dark(oklch(.22 calc(.025 * var(--c)) var(--h)), oklch(.955 calc(.012 * var(--c)) var(--h)));
+  --muted: light-dark(oklch(.48 calc(.04 * var(--c)) var(--h)), oklch(.765 calc(.04 * var(--c)) var(--h)));
+  --neutral: light-dark(oklch(.63 calc(.04 * var(--c)) var(--h)), oklch(.65 calc(.045 * var(--c)) var(--h)));
+  --btn: var(--fg); --on-btn: var(--bg);
+  --accent: light-dark(oklch(.49 var(--s) var(--a)), oklch(.79 calc(.7 * var(--s)) var(--a))); --on-accent: light-dark(#fff, oklch(.2 .03 var(--a)));
+  --mark: light-dark(oklch(.58 var(--s) var(--a)), oklch(.69 var(--s) var(--a)));
+  --tint: light-dark(oklch(.91 .05 var(--a)), oklch(.37 calc(.55 * var(--s)) var(--a)));
+}
+[data-colour="graphite"] { --h: 260; --c: .25; --a: 258; --s: .16; }
+[data-colour="black"] { --h: 260; --c: .15; --a: 258; --s: .16; --dark: 0; }
+[data-colour="teal"] { --h: 205; --c: 1; --a: 190; --s: .11; }
+[data-colour="green"] { --h: 160; --c: .8; --a: 155; --s: .13; }
+[data-colour="purple"] { --h: 295; --c: 1.2; --a: 298; --s: .17; }
+[data-colour="rose"] { --h: 350; --c: .85; --a: 356; --s: .16; }
+[data-colour="sand"] { --h: 65; --c: .6; --a: 62; --s: .12; }
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+button { border: 0; border-radius: 99px; font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { line-height: 1.25; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 4px 16px; }
+header h1 { margin: 0; font-size: 24px; font-weight: 700; }
+header p { margin: 1px 0 0; font-size: 14px; color: var(--muted); }
+.card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 10px; }
+.card > h2, .head2 h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+.card.alert { background: var(--alert); }
+.head2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.head2 h2 { margin: 0; }
+.link { background: none; color: var(--accent); font-size: 14px; font-weight: 500; padding: 10px 0 10px 16px; margin: -10px 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 500; text-decoration: none; transition: transform .2s var(--spring), opacity .2s; }
+.btn:active { transform: scale(.94); }
+.btn:disabled { opacity: .4; }
+.btn.plain { background: var(--raise); color: var(--fg); }
+header .btn.plain { background: var(--card); }
+.btn.danger { background: var(--fail); color: var(--bg); }
+.btn.round { width: 40px; padding: 0; }
+.line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.muted { color: var(--muted); }
+.card > p, .card p.muted { margin: 0; }
+.bad { color: var(--fail) !important; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--neutral); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.fail { background: var(--fail); }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; }
+dt { color: var(--muted); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.bone { border-radius: 14px; background: var(--raise); animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+input[type="search"] { width: 100%; min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--card); color: var(--fg); font: inherit; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

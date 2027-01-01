@@ -12,7 +12,7 @@
     <summary>Scan the library</summary>
     {% if roots %}
     <p class="muted">Scanning only looks, it never changes a file. New downloads wait while it runs, and a first scan can take an hour or more. After that only new and changed files are read.</p>
-    <form method="post" action="/library/scan" class="stack">
+    <form method="post" action="/library/scan" class="stack" data-stay>
       <label class="wide">Where
         <input name="root" list="scan-roots" placeholder="The whole library, or type a folder"></label>
       <datalist id="scan-roots">{% for r in roots %}<option value="{{ r.path }}">{{ "Movies" if r.app == "radarr" else "Episodes" }}</option>{% endfor %}</datalist>
@@ -80,4 +80,4 @@
   </div>
 </form>
 {% endblock %}
-{% block scripts %}<script src="/static/library.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('library.js') }}"></script>{% endblock %}

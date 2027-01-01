@@ -1,0 +1,3 @@
+{% if running or paused %}
+<p class="next">{% if running %}Downloading: {% for d in running[:2] %}<strong>{{ d.title }}</strong> {{ d.pct|round|int }}%{% if not loop.last %}, {% endif %}{% endfor %}{% if running|length > 2 %}, and {{ running|length - 2 }} more{% endif %}{% else %}Nothing is downloading{% endif %}{% if paused %}. {{ paused }} paused{% endif %}</p>
+{% endif %}

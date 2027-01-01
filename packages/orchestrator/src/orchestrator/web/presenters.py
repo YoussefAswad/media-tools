@@ -36,8 +36,9 @@ def job_title(job: Job) -> str:
     return label
 
 
-def running_row(job: Job) -> dict:
+def running_row(job: Job, picture: str | None = None) -> dict:
     return {
+        "picture": picture,
         "id": job.id, "label": job_title(job), "progress": job.progress,
         "step": STEP_WORDS.get(job.current_step or "", job.current_step or "Starting"),
         "note": (job.progress_note or "").replace(" · ", ", "),

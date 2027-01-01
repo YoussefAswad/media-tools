@@ -1,7 +1,7 @@
-"""Minimal qBittorrent WebUI API client (read-only, best-effort).
+"""Minimal qBittorrent WebUI API client (best-effort).
 
 Used to snapshot a torrent's consumed bandwidth (downloaded + uploaded) at import time, before
-the user deletes the torrent. Like :class:`mediacore.notify.Notifier`, every call is best-effort:
+the user deletes the torrent, and to show, start and stop downloads. Like :class:`mediacore.notify.Notifier`, every call is best-effort:
 failures are logged and return ``None`` rather than raising, so they never break the pipeline.
 
 The target instance has ``WebUI\\HostHeaderValidation=true``, so requests send a matching
@@ -97,3 +97,39 @@ class QbitClient:
             "state": t.get("state") or "",
             "hash": h,
         }
+
+    def torrents(self) -> dict[str, dict[str, Any]] | None:
+        """Every torrent by its lowercase hash, or None when qBittorrent does not answer."""
+        data = self._get("/api/v2/torrents/info", {})
+        if not isinstance(data, list):
+            return None
+        return {str(t.get("hash", "")).lower(): t for t in data}
+
+    def start(self, infohash: str) -> bool:
+        return self._switch(infohash, "start", "resume")
+
+    def stop(self, infohash: str) -> bool:
+        return self._switch(infohash, "stop", "pause")
+
+    def _switch(self, infohash: str, action: str, old_name: str) -> bool:
+        """qBittorrent 5 renamed pause and resume to stop and start."""
+        for name in (action, old_name):
+            for _ in (1, 2):
+                if not self._authed and not self.login():
+                    return False
+                try:
+                    r = self.session.post(
+                        f"{self.base_url}/api/v2/torrents/{name}",
+                        data={"hashes": infohash.lower()}, timeout=self.timeout,
+                    )
+                except requests.RequestException as exc:
+                    log.warning("qbit %s error: %s", name, exc)
+                    return False
+                if r.status_code != 403:
+                    break
+                self._authed = False  # session expired; sign in again once
+            if r.status_code != 404:
+                break
+        if not r.ok:
+            log.warning("qbit %s -> %s", name, r.status_code)
+        return r.ok

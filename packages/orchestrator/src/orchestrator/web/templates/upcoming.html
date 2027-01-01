@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_skel.html" import skel %}
+{% block nav_over %}active{% endblock %}
+{% block title %}Coming up — Media Orchestrator{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Coming up</h1><p><a class="back" href="/">Back to Overview</a></p></div></div>
+<div class="toolbar"><div class="filters" id="app-filter" role="group" aria-label="Kind">
+  <button data-app="" class="chip active">All</button>
+  <button data-app="sonarr" class="chip">Episodes</button>
+  <button data-app="radarr" class="chip">Movies</button>
+</div></div>
+<section class="card"><div id="calendar" data-src="/ui/calendar" data-interval="300000">{{ skel(0, "chart") }}</div></section>
+<div data-src="/ui/upcoming" data-interval="600000"><section class="card">{{ skel(6) }}</section></div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('calendar.js') }}"></script>{% endblock %}

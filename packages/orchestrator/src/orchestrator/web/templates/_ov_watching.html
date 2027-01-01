@@ -1,0 +1,14 @@
+{% from "_picture.html" import poster %}
+{% if rows %}
+<section class="card">
+  <h2>Watching now</h2>
+  <ul class="rows">
+    {% for r in rows %}
+    <li class="titled">{{ poster(r.w.picture) }}<div class="grow">
+      <div class="line"><span class="name">{{ r.w.title }}</span><span class="muted nowrap">{% if r.w.paused %}Paused{% elif r.w.left_s %}{{ r.left }} left{% endif %}</span></div>
+      <div class="meter" role="progressbar" aria-label="{{ r.w.title }}" aria-valuenow="{{ r.w.pct|round|int }}" aria-valuemin="0" aria-valuemax="100"><i style="width: {{ r.w.pct }}%"></i></div>
+      <p class="muted">{{ [r.w.who, r.w.device]|select|join(" on ") }}{% if r.w.converting %}, converted while playing{% endif %}</p></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

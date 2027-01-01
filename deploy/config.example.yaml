@@ -68,6 +68,13 @@ qbit:
   username: ${QBIT_WEBUI_USER}
   password: ${QBIT_WEBUI_PASS}
 
+# Links to your other services, on the Overview. The icon is `icons/<icon>.png` beside this file
+# (default: the name in lower case); `<icon>-dark.png` is used on dark screens if it exists.
+# `container` adds a dot with its state. An app named Sonarr or Radarr is also linked from a
+# download it could not import.
+apps: []
+#  - { name: Sonarr, url: "https://sonarr.example.com", container: sonarr }
+
 # TMDb access: checks that a new episode has the number Jellyfin and Trakt know it by. A free key is
 # on themoviedb.org under Settings, API. Blank/omitted = no check.
 tmdb:
@@ -139,6 +146,7 @@ web:
   # either signs every device out.
   basic_auth_user: ${ORCH_UI_USER:-}
   basic_auth_password: ${ORCH_UI_PASSWORD:-}
+  week_start: monday               # first day in the calendar: saturday | sunday | monday
 
 # What the per-file pipeline does, in order. A step runs because it is in this list — there are
 # no enable_* booleans any more. Order is load-bearing: ledger first so consumed bandwidth is

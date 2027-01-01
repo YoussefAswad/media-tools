@@ -152,7 +152,12 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `web/presenters.py`. **The `data-*` panel contract is documented in
   `packages/orchestrator/README.md`** — adding a filter dimension needs no JavaScript, just a
   `.filters` group (or a `<select name=...>`) named in the panel's `data-chip-filters`.
-  `static/` is `poll.js` (the engine) + one file per page that needs more.
+  `static/` is `poll.js` (the engine), `actions.js` (buttons that act in place) + one file per page that needs more.
+- **`/next` is a trial of the same UI with real movement** (Svelte 5, source in `packages/orchestrator/ui`,
+  built by the Dockerfile's node stage into `web/next/`, which is not in git). It reads the `/ui/*`
+  panels with `Accept: application/json` (`partial()` then returns the template's context) and posts to
+  the ordinary routes, so a renamed context key breaks it: `tests/test_next_ui.py`. Never name a
+  variable `props`, `state` or `derived` there: Svelte then reads `$props()` as a store.
 - **The login is a page, not HTTP basic auth** (`web/session.py`): password managers cannot fill in
   the browser's own dialog. A signed cookie, nothing stored per session. A new router for pages
   needs `Depends(require_ui_auth)`; health, webhooks and `/login` are the only ones without it.
@@ -160,6 +165,14 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `dl.facts`, extras fold into `<details class="fold" data-key>`, and paged lists use `pager()` +
   `_pager.html`. What a job or a file's decision means is put into words in `web/outcomes.py`;
   a step's new wording goes there, and unknown wording is shown as written.
+- **The other services are read live, never stored** (`orchestrator/hub.py`): the download queue (arr
+  rows grouped by torrent, with qBittorrent's own state and sizes on top), `/upcoming` with its week calendar (`static/calendar.js`), who is watching
+  in Jellyfin, and `apps` links. Answers are kept for seconds and failures too, so many panels cost one
+  request. An arr that is down is named on the page, never shown as an empty list. Only torrents in an
+  arr's queue can be started, stopped or replaced. Posters come through `/picture/`, shrunk by ffmpeg
+  into `state/pictures`; app icons are the user's own files in `icons/` beside the config, so no logos
+  are in this repository. Sonarr's season statistics ignore unmonitored episodes: ask for the episodes
+  before calling a season undated.
 - **Five tabs and Settings, phone first.** Overview, Activity (`/jobs`), Library, Internet,
   System (`/monitoring`); the nav is one element that CSS moves to the bottom edge on phones.
   Internet replaced the Bandwidth and Quota tabs (`/quota` redirects; `/downloads` is its history
@@ -167,6 +180,8 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   per-person figure for both the Overview and Internet. New UI is checked at 390 px and in both
   themes: use the colour tokens, `--on-accent` for text on a coloured fill, and `--mark` /
   `--mark-over` for bars.
+- **Link styles and scripts with `{{ asset('app.css') }}`**, never by a bare `/static/` path: phones keep the
+  old file, and a new page with old styles is broken.
 - **The site is installable** (`static/manifest.json`), which is how a phone gets it without the
   address bar. Swapping page content in place instead of loading pages was considered and turned
   down: it would mean owning history, scroll, forms and script teardown for a cosmetic gain.

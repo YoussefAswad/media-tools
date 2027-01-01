@@ -1,0 +1,24 @@
+{% from "_picture.html" import poster %}
+{% if silence %}<p class="bad">{{ silence }}</p>{% endif %}
+<div class="line mid calhead"><strong>{{ title }}</strong><div>
+  <button type="button" class="btn plain" data-week="">Today</button>
+  <button type="button" class="btn plain step" data-week="{{ earlier or '' }}" aria-label="Earlier week"{% if not earlier %} disabled{% endif %}>&#8249;</button>
+  <button type="button" class="btn plain step" data-week="{{ later or '' }}" aria-label="Later week"{% if not later %} disabled{% endif %}>&#8250;</button>
+</div></div>
+<div class="cal" data-chosen="{{ chosen }}">
+  {% for n in names %}<b>{{ n }}</b>{% endfor %}
+  {% for c in cells %}<button type="button" data-day="{{ c.date }}" class="{{ 'has' if c.pictures }}{{ ' now' if c.today }}" aria-label="{{ c.label }}">{% for p in c.pictures %}<img src="{{ p }}" alt=""{% if c.pictures|length == 2 %} class="half"{% endif %}>{% endfor %}<span>{{ c.number }}</span>{% if c.badge %}<i>{{ c.badge }}</i>{% endif %}</button>
+  {% endfor %}
+</div>
+<div class="day">
+  {% for l in lists %}
+  <div data-list="{{ l.date }}" hidden><h3>{{ l.heading }}</h3>
+    {% if l.rows %}<ul class="rows">
+      {% for r in l.rows %}
+      <li class="titled">{{ poster(r.picture, true) }}<div class="grow">
+        <div class="line"><span class="name">{{ r.title }}</span><span class="muted nowrap">{{ r.time }}</span></div>
+        <p class="muted">{% if r.have %}<i class="dot ok"></i>{% endif %}{{ [r.what, r.state]|select|join(". ") }}</p></div></li>
+      {% endfor %}
+    </ul>{% else %}<p class="muted">Nothing on this day.</p>{% endif %}</div>
+  {% endfor %}
+</div>

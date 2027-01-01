@@ -318,6 +318,50 @@ summary { cursor: pointer; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .btn:disabled { opacity: .45; cursor: default; }
 
+/* --- titles with a poster, the next premiere, and app links --- */
+.titled { display: flex; align-items: flex-start; gap: 12px; }
+.titled.mid { align-items: center; }
+.poster { width: 56px; height: 84px; flex: none; display: block; object-fit: cover; border-radius: 6px; background: var(--track); }
+.poster.small { width: 40px; height: 60px; }
+.banner { position: relative; aspect-ratio: 2 / 1; border-radius: 8px; overflow: hidden; background: #2a3443; color: #fff; }
+.banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.banner div { position: absolute; inset: auto 0 0; display: grid; padding: 40px 14px 12px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+.banner strong { font-size: 18px; line-height: 1.3; }
+.banner + .rows > li:first-child { border-top: 0; }
+.apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.apps a {
+  display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 7px 10px;
+  border: 1px solid var(--border); border-radius: 8px;
+  color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.apps a:hover { border-color: var(--accent); }
+.apps picture, .apps img { display: block; width: 26px; height: 26px; flex: none; object-fit: contain; }
+.apps span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.apps .dot { margin: 0; flex: none; }
+
+/* --- calendar --- */
+.calhead { margin-bottom: 8px; }
+.calhead > div { display: flex; gap: 6px; }
+.calhead .step { width: 44px; padding: 0; font-size: 20px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 560px; margin: 0 auto; }
+.cal b { font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; }
+.cal button {
+  position: relative; aspect-ratio: 2 / 3; padding: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font-size: 13px;
+}
+.cal button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -1px; }
+.cal img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cal .half { height: calc(50% - 1px); object-position: 50% 22%; }
+.cal .half + .half { top: auto; bottom: 0; }
+.cal button span { position: absolute; top: 3px; left: 3px; min-width: 22px; padding: 0 4px; border-radius: 5px; line-height: 20px; }
+.cal .has span, .cal i { background: rgba(0,0,0,.72); color: #fff; }
+.cal .now span { background: var(--accent); color: var(--on-accent); }
+.cal i { position: absolute; right: 3px; bottom: 3px; min-width: 18px; border-radius: 9px; font-style: normal; line-height: 18px; }
+.day { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.day h3 { margin: 0; font-size: 15px; }
+.day .rows > li:first-child { border-top: 0; }
+.day p { margin: 0; }
+
 /* --- Library --- */
 .picks { padding-bottom: 12px; }
 .pick { display: flex; align-items: center; gap: 10px; min-height: 44px; }
@@ -341,6 +385,26 @@ summary { cursor: pointer; }
   /* the text and its colouring sit on top of each other, so both change size together */
   #yaml-highlight, #yaml-editor { font-size: 16px; }
   #yaml-editor { height: 60vh; }
+}
+
+/* --- buttons that act in place (actions.js) --- */
+form[aria-busy] button { opacity: .5; cursor: progress; }
+.note-bar {
+  position: fixed; inset: auto 16px 20px; z-index: 6; width: fit-content; max-width: 520px; margin: 0 auto;
+  padding: 11px 16px; border-radius: 8px; background: var(--fg); color: var(--bg); font-weight: 600;
+  box-shadow: 0 4px 20px rgba(0,0,0,.3);
+}
+.note-bar:empty { padding: 0; box-shadow: none; }
+.note-bar.bad { background: var(--mark-over); color: #fff; }
+@media (max-width: 760px) { .note-bar { bottom: calc(74px + env(safe-area-inset-bottom)); } }
+
+/* --- from tab to tab: the bars stay put and the page between them fades. A browser that does not know
+   this just opens the page. --- */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .topbar { view-transition-name: topbar; }
+  .tabs { view-transition-name: tabs; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .16s; }
 }
 
 /* never let the page itself scroll sideways */

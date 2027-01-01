@@ -1,0 +1,7 @@
+{% if silence %}<p class="bad">{{ silence }}</p>{% endif %}
+{% if rows %}
+<div class="banner"><img src="{{ rows[0].banner }}" alt=""><div><strong>{{ rows[0].title }}</strong><span>{{ rows[0].when }}, {{ rows[0].away }}</span></div></div>
+{% if rows|length > 1 %}{% with rows = rows[1:] %}{% include "_coming_rows.html" %}{% endwith %}{% endif %}
+{% elif not silence %}
+<p class="muted">Nothing has a date yet{% if undated %}, but {{ undated }} {{ "is" if undated == 1 else "are" }} announced{% endif %}.</p>
+{% endif %}

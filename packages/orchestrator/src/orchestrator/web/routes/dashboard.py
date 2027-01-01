@@ -9,7 +9,7 @@ from orchestrator.monitor import read_disk
 from orchestrator.queue import DEAD, FAILED, PROCESSING, QUEUED
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
-from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.deps import has_arrs, page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import viewer_zone, when_label
 from orchestrator.web.outcomes import outcome
 from orchestrator.web.plan import people_rows, plan_iec, plan_view, usage, window
@@ -24,7 +24,7 @@ _RECENT_SHOWN = 6
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request) -> HTMLResponse:
-    return page(request, "overview.html")
+    return page(request, "overview.html", {"arrs": has_arrs(request)})
 
 
 @router.get("/ui/ov-state", response_class=HTMLResponse)
@@ -107,11 +107,12 @@ def _plan_items(request: Request, services: Services, units: str | None) -> list
 
 @router.get("/ui/ov-now", response_class=HTMLResponse)
 def ui_ov_now(request: Request) -> HTMLResponse:
-    queue = services_of(request).queue
+    services = services_of(request)
+    queue = services.queue
     waiting = queue.list(statuses=(QUEUED,), limit=2, oldest_first=True)
     total = queue.counts().get(QUEUED, 0)
     return partial(request, "_ov_now.html", {
-        "running": [running_row(j) for j in queue.list(statuses=(PROCESSING,))],
+        "running": [running_row(j, services.hub.job_picture(j)) for j in queue.list(statuses=(PROCESSING,))],
         "waiting": [job_title(j) for j in waiting],
         "more": total - len(waiting),
         "paused": queue.is_paused(),
@@ -156,7 +157,7 @@ def ui_ov_recent(request: Request) -> HTMLResponse:
         labels.add(label)
         text, failed = outcome(services.audit.for_job(job_id))
         rows.append({"id": job_id if job else None, "label": label, "text": text,
-                     "failed": failed, "when": when_label(action["ts"], tz)})
+                     "picture": services.hub.job_picture(job), "failed": failed, "when": when_label(action["ts"], tz)})
         if len(rows) == _RECENT_SHOWN:
             break
     return partial(request, "_ov_recent.html", {"rows": rows})

@@ -220,3 +220,25 @@ class JellyfinClient:
         except requests.RequestException as exc:
             log.warning("jellyfin library refresh failed (%s): %s", self.base_url, exc)
             return False
+
+    # --- who is watching -------------------------------------------------------------
+    def playing(self) -> list[dict] | None:
+        """The sessions that are playing something, or None when Jellyfin does not answer."""
+        if not self.api_key:
+            return None
+        try:
+            return [s for s in self._get("/Sessions") if s.get("NowPlayingItem")]
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("jellyfin sessions: %s", exc)
+            return None
+
+    def picture(self, item_id: str) -> bytes | None:
+        """An item's poster, or None."""
+        try:
+            r = requests.get(
+                f"{self.base_url}/Items/{item_id}/Images/Primary", headers=self._headers(),
+                params={"maxWidth": 250}, timeout=self.timeout)
+            return r.content if r.ok and r.content else None
+        except requests.RequestException as exc:
+            log.warning("jellyfin picture: %s", exc)
+            return None

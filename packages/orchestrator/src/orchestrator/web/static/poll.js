@@ -75,7 +75,7 @@
     }
     if (el.hasAttribute("data-paged") && state.page > 1) params.set("page", state.page);
     var qs = params.toString();
-    return qs ? base + "?" + qs : base;
+    return qs ? base + (base.indexOf("?") < 0 ? "?" : "&") + qs : base;
   }
 
   // heights.js holds a panel at its last height until data-ready; fill that space with rows

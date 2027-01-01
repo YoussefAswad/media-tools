@@ -6,19 +6,29 @@
 <div class="page-head" data-src="/ui/ov-state" data-interval="4000"><h1>Overview</h1></div>
 
 <div data-src="/ui/ov-attention" data-interval="15000" data-unit-aware></div>
+<div data-src="/ui/queue-stuck" data-interval="30000"></div>
 
 <div class="cols">
   <div>
     <section class="card">
-      <h2>Working on now</h2>
+      <div class="card-head"><h2>Working on now</h2><a class="more" href="/jobs">All</a></div>
       <div data-src="/ui/ov-now" data-interval="3000">{{ skel(1) }}</div>
+      <div data-src="/ui/ov-downloading" data-interval="10000"></div>
     </section>
+    {% if arrs %}
+    <section class="card">
+      <div class="card-head"><h2>Coming up</h2><a class="more" href="/upcoming">All</a></div>
+      <div data-src="/ui/ov-upcoming" data-interval="600000">{{ skel(3) }}</div>
+    </section>
+    {% endif %}
     <section class="card">
       <div class="card-head"><h2>Recently processed</h2><a class="more" href="/jobs">All</a></div>
       <div data-src="/ui/ov-recent" data-interval="10000">{{ skel(5) }}</div>
     </section>
   </div>
   <div>
+    <div data-src="/ui/ov-watching" data-interval="10000"></div>
+    <div data-src="/ui/ov-apps" data-interval="60000"></div>
     <section class="card">
       <div class="card-head"><h2>Internet</h2><a class="more" href="/internet">Details</a></div>
       <div data-src="/ui/ov-internet" data-interval="60000" data-unit-aware>{{ skel(1, "chart") }}</div>

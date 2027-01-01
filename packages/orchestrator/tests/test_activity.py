@@ -114,7 +114,7 @@ def test_history_pages(client, services) -> None:
     first = client.get("/ui/history").text
     assert "1 to 25 of 30" in first
     second = client.get("/ui/history", params={"page": 2}).text
-    assert second.count("<li>") == 5 and first.count("<li>") == 25
+    assert second.count("<li ") == 5 and first.count("<li ") == 25
 
 
 def test_a_rerun_goes_by_the_files_name(client, services) -> None:

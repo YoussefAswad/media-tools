@@ -5,11 +5,14 @@ Every router imports from here, so the Jinja environment (and its filters) is co
 
 from __future__ import annotations
 
+from functools import cache
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from fastapi import HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
@@ -20,6 +23,8 @@ from orchestrator.web.session import login_enabled, signed_in
 _HERE = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
 STATIC_DIR = _HERE / "static"
+#: the app at /next, built from packages/orchestrator/ui (absent until it is built)
+NEXT_DIR = _HERE / "next"
 
 #: download types offered by the ledger's filters and forms.
 KINDS = ["movie", "show", "game", "software", "other"]
@@ -42,15 +47,34 @@ TEMPLATES.env.filters["bytes"] = _bytes_filter
 TEMPLATES.env.filters["size"] = _size_filter
 
 
+@cache
+def _asset(name: str) -> str:
+    """`{{ asset('app.css') }}`: the file's address with a mark of its content. Browsers keep these
+    files as long as they like, so without the mark a phone shows a new page with the old styles."""
+    return f"/static/{name}?v={sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:10]}"
+
+
+TEMPLATES.env.globals["asset"] = _asset
+
+
 def services_of(request: Request) -> Services:
     return request.app.state.services
 
 
+def has_arrs(request: Request) -> bool:
+    """Whether there is a download queue or calendar to show at all."""
+    arr = services_of(request).config.arr
+    return bool(arr.sonarr or arr.radarr)
+
+
 def partial(
     request: Request, name: str, ctx: dict | None = None, *, status_code: int = 200
-) -> HTMLResponse:
+) -> HTMLResponse | JSONResponse:
     """Render a `_partial.html` for a polling panel. Every `/ui/*` route ends in one of these,
-    so the boilerplate is worth exactly one function."""
+    so the boilerplate is worth exactly one function. The app at /next asks for JSON and gets what
+    the template would have been given: one route, two ways to draw it."""
+    if request.headers.get("accept") == "application/json":
+        return JSONResponse(jsonable_encoder(ctx or {}), status_code=status_code, headers={"Cache-Control": "no-store"})
     return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
 
 
