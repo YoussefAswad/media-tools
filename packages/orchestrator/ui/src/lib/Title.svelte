@@ -2,9 +2,10 @@
   // What is known about a title beyond the row that was pressed: how much of it is here, what is
   // being downloaded, and its pages elsewhere. What the row already knew is there at once.
   import { onMount, untrack } from "svelte";
-  import { fade, slide } from "svelte/transition";
+  import { fade } from "svelte/transition";
   import { act, read } from "./api.svelte.js";
   import Bar from "./Bar.svelte";
+  import { opens, shuts } from "./room.js";
   import { open } from "./sheet.svelte.js";
   import Sites from "./Sites.svelte";
   import { appOf, ms, size } from "./util.js";
@@ -39,7 +40,7 @@
 {#if !only}
   {#if here}<p class="here">{#if more?.here}<span in:fade={{ duration: ms(180) }}><i class="dot" class:ok={more.here.all}></i>{more.here.text}</span>{:else if trouble || more}<span class="muted">Whether it is here could not be read.</span>{:else}&nbsp;{/if}</p>{/if}
   {#if downloads.length}
-    <div class="scroll" transition:slide={{ duration: ms(240) }}>
+    <div class="scroll" in:opens={{ duration: 260 }} out:shuts={{ duration: 260 }}>
       {#each downloads as d (d.hash)}
         <div class="down">
           <div>{#if d.title !== was.title}<strong>{d.title}</strong>{/if}<p class="muted">{d.text}</p>{#if d.going || d.pct >= 1}<Bar pct={d.pct} label={d.title} thin />{/if}</div>

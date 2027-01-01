@@ -1,12 +1,12 @@
 <script>
-  import { slide } from "svelte/transition";
   import { keep, Panel } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
   import Days from "../lib/Days.svelte";
   import Fold from "../lib/Fold.svelte";
   import Head from "../lib/Head.svelte";
   import Source from "../lib/Source.svelte";
-  import { ms, plural, size } from "../lib/util.js";
+  import { opens, shuts } from "../lib/room.js";
+  import { plural, size } from "../lib/util.js";
   import Wait from "../lib/Wait.svelte";
 
   let { on } = $props();
@@ -26,7 +26,7 @@
 <Head title="System" text={!alerts.data ? "…" : bad.length ? `${plural(bad.length, "thing")} to look at` : "Nothing wrong right now"} />
 
 {#if bad.length}
-  <section class="card alert" transition:slide={{ duration: ms(300) }}>
+  <section class="card alert" in:opens out:shuts>
     {#each bad as a (a.label)}<div class="fact"><div class="line"><strong><i class="dot {a.crit ? 'fail' : 'warn'}"></i>{a.label}</strong><span class="muted nowrap">since {a.since}</span></div>{#if a.detail}<p>{a.detail}</p>{/if}</div>{/each}
   </section>
 {/if}

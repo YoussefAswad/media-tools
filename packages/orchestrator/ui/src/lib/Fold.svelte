@@ -1,11 +1,10 @@
 <script>
-  import { slide } from "svelte/transition";
-  import { ms } from "./util.js";
+  import { opens, shuts } from "./room.js";
   let { label, open = $bindable(false), onopen, children } = $props();
 </script>
 
 <button type="button" class="link" aria-expanded={open} onclick={() => { open = !open; if (open) onopen?.(); }}><i class:turn={open}>›</i>{label}</button>
-{#if open}<div transition:slide={{ duration: ms(320) }}>{@render children()}</div>{/if}
+{#if open}<div in:opens={{ duration: 320 }} out:shuts={{ duration: 320 }}>{@render children()}</div>{/if}
 
 <style>
   button { display: block; padding: 12px 0; margin: 0; text-align: left; }

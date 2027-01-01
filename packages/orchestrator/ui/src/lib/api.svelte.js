@@ -4,9 +4,12 @@ const KEPT = "next:";
 
 // what each address last answered, so a page that was just left is there again at once
 const memory = new Map();
-let still = Promise.resolve();
+let quiet = 0;
 /** Something is sliding for this long. Answers wait for it: nothing is drawn in the middle of a move. */
-export const moving = (time) => { still = new Promise((r) => setTimeout(r, time)); };
+export const moving = (time) => { quiet = Math.max(quiet, performance.now() + time); };
+async function still() {
+  for (let left; (left = quiet - performance.now()) > 0; ) await new Promise((r) => setTimeout(r, left));
+}
 
 /** Whether the last question got an answer. */
 export const net = $state({ ok: true });
@@ -44,7 +47,7 @@ export async function read(url) {
   if (r.status === 401) signIn();
   if (!r.ok) throw new Error(String(r.status));
   const text = await r.text();
-  await still;
+  await still();
   return text;
 }
 
@@ -165,7 +168,8 @@ export function keep(panels, on) {
   const ask = (p) => (p.asked && p.hold?.()) || p.load();
   panels.forEach(ask);
   const timers = panels.map((p) => setInterval(() => document.hidden || ask(p), p.seconds * 1000));
-  const back = () => document.hidden || panels.forEach(ask);
+  // back in the app: the answers are drawn together, not one after the other through whatever moves
+  const back = () => { if (!document.hidden) { moving(200); panels.forEach(ask); } };
   document.addEventListener("visibilitychange", back);
   const stop = whenPulled(() => Promise.all(panels.map((p) => p.hold?.() || p.load())));
   return () => {

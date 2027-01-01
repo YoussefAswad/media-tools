@@ -40,6 +40,7 @@
   let settle;
   function scrolled() {
     const at = row.scrollLeft / width();
+    moving(160);
     // written straight to the element: a CSS scroll timeline here halves the frame rate of the swipe
     pill.style.transform = `translateX(${at * 100}%)`;
     if (Math.round(at) !== active) active = Math.round(at);

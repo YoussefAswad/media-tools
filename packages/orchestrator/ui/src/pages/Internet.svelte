@@ -1,6 +1,5 @@
 <script>
   import { untrack } from "svelte";
-  import { slide } from "svelte/transition";
   import { choose, keep, Panel } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
   import Days from "../lib/Days.svelte";
@@ -11,7 +10,8 @@
   import Segments from "../lib/Segments.svelte";
   import { open } from "../lib/sheet.svelte.js";
   import Source from "../lib/Source.svelte";
-  import { ms, plural, size } from "../lib/util.js";
+  import { opens, shuts } from "../lib/room.js";
+  import { plural, size } from "../lib/util.js";
   import Wait from "../lib/Wait.svelte";
 
   let { on, aim = null } = $props();
@@ -64,7 +64,7 @@
 <div class="cols">
   <div>
     {#if v?.stale}
-      <section class="card alert" transition:slide={{ duration: ms(300) }}><h2>This period is {v.age_days} days old</h2><p>Plans usually renew every month. If yours has, say when and the count starts from there.</p>
+      <section class="card alert" in:opens out:shuts><h2>This period is {v.age_days} days old</h2><p>Plans usually renew every month. If yours has, say when and the count starts from there.</p>
         <div class="btns"><button class="btn" disabled={!plan.data} onclick={earlier}>Renewed earlier</button><button class="btn plain" disabled={!plan.data} onclick={now}>Renewed just now</button></div></section>
     {/if}
     <section class="card">
@@ -109,7 +109,7 @@
           {:else}
             <button class="person" class:member={r.member} aria-expanded={shown === r.key} onclick={() => (shown = shown === r.key ? "" : r.key)}><span class="line"><strong>{r.label}</strong><span class="nowrap">{size(r.used, d.iec)}{#if r.allocation}{" "}<span class="muted">of {size(r.allocation, d.iec)}</span>{/if}</span></span><Bar pct={r.width} tone={r.tone || "neutral"} tick={r.tick} label={r.label} thin /></button>
             {#if shown === r.key}
-              <div class="devices" transition:slide={{ duration: ms(300) }}>
+              <div class="devices" in:opens out:shuts>
                 {#each r.devices as x (x.host)}
                   <div class="line mid"><span class="long">{x.host}<br /><span class="muted">{size(x.total, d.iec)}</span></span>
                     {#if d.people.length}<select class="small" aria-label="Who {x.host} belongs to" value={x.owner} onchange={(e) => choose(e, x.owner, (person) => save("/quota/assign", "Saved", people, total, setup)({ device: x.host, person }))}><option value="">Nobody</option>{#each d.people as p (p.key)}<option value={p.key}>{p.name}</option>{/each}</select>{/if}</div>

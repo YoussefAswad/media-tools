@@ -3,7 +3,7 @@
   // travels from its place in the list to its place here, and back.
   import { onMount, untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { act, read, say } from "./api.svelte.js";
+  import { act, moving, read, say } from "./api.svelte.js";
   import Bar from "./Bar.svelte";
   import Form from "./Form.svelte";
   import { close, open } from "./sheet.svelte.js";
@@ -24,7 +24,8 @@
 
   const big = $derived(about.banner && from?.classList.contains("wide"));
 
-  const rise = (_, { back = false } = {}) => ({
+  // the lists behind it wait with their news until it is there, or gone
+  const rise = (_, { back = false } = {}) => (moving(ms(back ? 440 : 460)), {
     duration: ms(back ? 320 : 420),
     // leaves as it came: quick at once, so it carries on from the finger
     easing: (t) => (back ? t ** 4 : 1 - (1 - t) ** 4),

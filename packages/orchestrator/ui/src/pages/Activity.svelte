@@ -1,13 +1,14 @@
 <script>
   import { untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { fade, fly, slide } from "svelte/transition";
+  import { fade, fly } from "svelte/transition";
   import { act, keep, Panel, read } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
   import Icon from "../lib/Icon.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
   import { finding, found, open } from "../lib/sheet.svelte.js";
+  import { opens, shuts } from "../lib/room.js";
   import { arrive, ms, size } from "../lib/util.js";
   import Worker from "../lib/Worker.svelte";
   import Wait from "../lib/Wait.svelte";
@@ -29,6 +30,13 @@
   let older = $state.raw([]); // pages after the first, which is the only one kept current
   let page = $state(1);
   let rest = $state(false);
+  let built = $state(0); // how many of them: first what fits on the screen, so that it opens at once
+  function unfold() {
+    rest = !rest;
+    if (!rest) return;
+    built = Math.ceil(innerHeight / 60);
+    setTimeout(() => (built = Infinity), 480);
+  }
   let gone = $state.raw(new Set()); // pressed, so already on its way out of the list
 
   const ask = (path, extra = {}) => {
@@ -120,10 +128,10 @@
 
 <Worker panel={worker} title="Activity" />
 {#if here(failed.data?.jobs).length}
-  <section class="card alert" transition:slide={{ duration: ms(300) }}>
+  <section class="card alert" in:opens out:shuts>
     <h2>{failed.data.count} failed</h2>
     {#each here(failed.data.jobs) as j (j.id)}
-      <div class="item" animate:flip={{ duration: ms(300) }} out:fade={{ duration: ms(160) }}>
+      <div class="item" in:opens out:shuts>
         <div class="line"><strong>{j.label}</strong><span class="muted">{j.when}</span></div><p>Tried {j.tries}. {j.error.slice(0, 240)}</p>
         <div class="btns"><button class="btn" class:plain={failed.data.count > 1} onclick={() => press(j.id, `/jobs/${j.id}/retry`, failed, active)}>Try again</button>
           <button class="btn plain" onclick={() => remove(j)}>Remove</button><button class="btn plain" onclick={() => job(j)}>Details</button></div>
@@ -133,7 +141,7 @@
   </section>
 {/if}
 {#if here(stuck.data?.rows, (r) => r.d.hash).length}
-  <section class="card alert" transition:slide={{ duration: ms(300) }}>
+  <section class="card alert" in:opens out:shuts>
     <h2>Downloaded, but not imported</h2>
     {#each here(stuck.data.rows, (r) => r.d.hash) as r (r.d.hash)}
       <div class="item"><strong>{r.d.title}</strong><p>{r.d.reason}</p>
@@ -154,7 +162,7 @@
   {#if queue.data}
     {#if queue.data.silence}<p class="bad">{queue.data.silence}</p>{/if}
     {#each here(queue.data.rows, (r) => r.d.hash) as r (r.d.hash)}
-      <div animate:flip={{ duration: ms(360) }} in:fly={{ y: 20, duration: ms(300) }} out:fade={{ duration: ms(160) }}>
+      <div in:opens out:shuts>
         <Row picture={r.picture} title={r.d.title} side="{Math.round(r.d.pct)}%" text={r.words} bad={r.d.state === "stuck"} big onopen={(img) => title(r, img)}>
           <Bar pct={r.d.pct} label={r.d.title} thin />
           {#if ["running", "stalled", "waiting"].includes(r.d.state)}<button class="btn plain" onclick={() => stop(r.d)}>Pause</button>{/if}
@@ -163,12 +171,12 @@
   {/if}<Wait panel={queue} height={24} />
   {#if going.length > 1 && !queue.data.narrowed}<button class="btn plain wide" onclick={stopAll}>Pause all</button>{/if}
   {#if waits.length}
-    <button class="link fold" aria-expanded={rest} onclick={() => (rest = !rest)}><i class:turn={rest}>›</i>{waits.length} paused, {size(paused.data.total, paused.data.iec)} to download</button>
+    <button class="link fold" aria-expanded={rest} onclick={unfold}><i class:turn={rest}>›</i>{waits.length} paused, {size(paused.data.total, paused.data.iec)} to download</button>
     {#if room.length}<p class="room">{#each room as r, i (r.text)}{i ? ", " : ""}<span class={r.short ? "bad" : "muted"}>{r.text}{r.short ? ", not enough" : ""}</span>{/each}</p>{/if}
     {#if rest}
-      <div transition:slide={{ duration: ms(380) }}>
-        {#each waits as r (r.d.hash)}
-          <div animate:flip={{ duration: ms(360) }} out:fly={{ x: 60, duration: ms(220) }}>
+      <div in:opens={{ duration: 380 }} out:shuts={{ duration: 380 }}>
+        {#each waits.slice(0, built) as r (r.d.hash)}
+          <div in:opens out:shuts>
             <Row picture={r.picture} title={r.d.title} text="{r.kind}, {size(r.d.left, paused.data.iec)}{r.d.pct >= 1 ? ' left' : ''}" onopen={(img) => title(r, img)}>
               {#snippet after()}<button class="btn plain" aria-label="Resume {r.d.title}" onclick={() => start(r.d)}>Resume</button>{/snippet}</Row></div>
         {/each}
@@ -186,11 +194,11 @@
   <h2>Now and next</h2>
   {#if active.data}
     {#each active.data.running as j (j.id)}
-      <div transition:slide={{ duration: ms(300) }}><Row picture={j.picture} title={j.label} text={[j.step, j.note].filter(Boolean).join(", ")} big onopen={(img) => job(j, img)}>
+      <div in:opens out:shuts><Row picture={j.picture} title={j.label} text={[j.step, j.note].filter(Boolean).join(", ")} big onopen={(img) => job(j, img)}>
         {#if j.progress != null}<Bar pct={j.progress} label={j.label} thin />{/if}</Row></div>
     {/each}
     {#each here(active.data.waiting) as j (j.id)}
-      <div animate:flip={{ duration: ms(360) }} in:fly={{ y: 20, duration: ms(300) }} out:fly={{ x: 60, duration: ms(220) }}>
+      <div in:opens out:shuts>
         <Row picture={j.picture} title={j.label} text={j.note} onopen={(img) => job(j, img)}>
           {#snippet after()}<button class="btn plain" aria-label="Cancel {j.label}" onclick={() => press(j.id, `/jobs/${j.id}/cancel`, active, done)}>Cancel</button>{/snippet}</Row></div>
     {/each}

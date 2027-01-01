@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from mediacore.audit import ActionRecord
 from orchestrator.web import deps
@@ -95,3 +98,25 @@ def test_episodes_done_together_are_one_line(client, tmp_path) -> None:  # noqa:
     assert client.get(f"/ui/jobs/{job}", headers=DATA).json()["again"] == {"app": "radarr", "path": str(last)}
     last.unlink()
     assert client.get(f"/ui/jobs/{job}", headers=DATA).json()["again"] is None
+
+
+def test_nothing_is_animated_that_moves_the_rest_of_the_page() -> None:
+    """Moving, stretching and fading is done by the graphics chip, and a change of colour paints only
+    the thing itself. Anything else, a height above all, lays out the page for every picture and
+    stutters on a phone. ``ui/src/lib/room.js`` is there for what comes and goes."""
+    may = {"transform", "scale", "translate", "rotate", "opacity", "color", "background", "none"}
+    size = r"(?:height|width|margin|padding|top|left|right|bottom|inset|flex|gap|font-size)"
+    found = []
+    files = [f for f in (Path(__file__).parents[1] / "ui" / "src").rglob("*") if f.suffix in {".svelte", ".js", ".css"}]
+    assert files
+    for f in files:
+        text = f.read_text()
+        for m in re.finditer(r"(?<![\w-])transition:\s([^;{}]+);", text):
+            names = {part.split()[0] for part in re.sub(r"\([^()]*\)", "", m[1]).split(",")}
+            found += [f"{f.name}: transition of {n}" for n in names - may]
+        for m in re.finditer(r"@keyframes [\w-]+ \{((?:[^{}]*\{[^{}]*\})*)", text):
+            found += [f"{f.name}: keyframes with {n}" for n in re.findall(r"([\w-]+):", m[1]) if n not in may]
+        # a list of keyframes, and the css of a transition of our own
+        found += [f"{f.name}: {m[0]}" for m in re.finditer(rf"\[\{{ {size}:|css: \([^)]*\) => `[^`]*\b{size}:", text)]
+        found += [f"{f.name}: slide" for m in re.finditer(r"import \{([^}]*)\} from \"svelte/transition\"", text) if "slide" in m[1]]
+    assert not found

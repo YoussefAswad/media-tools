@@ -1,11 +1,12 @@
 <script>
   import { flip } from "svelte/animate";
-  import { fade, fly, slide } from "svelte/transition";
+  import { fade, fly } from "svelte/transition";
   import { act, keep, Panel } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
   import Icon from "../lib/Icon.svelte";
   import Row from "../lib/Row.svelte";
   import { finding, open } from "../lib/sheet.svelte.js";
+  import { opens, shuts } from "../lib/room.js";
   import { arrive, ms, size } from "../lib/util.js";
   import Worker from "../lib/Worker.svelte";
   import Wait from "../lib/Wait.svelte";
@@ -37,10 +38,10 @@
 <Worker panel={worker} title="Overview" quiet><a class="btn plain round" href="/config" aria-label="Settings"><Icon name="settings" /></a></Worker>
 
 {#if attention.data?.items.length}
-  <section class="card alert" transition:slide={{ duration: ms(300) }}>
+  <section class="card alert" in:opens out:shuts>
     <h2>{attention.data.items.length === 1 ? "1 thing needs" : `${attention.data.items.length} things need`} attention</h2>
     {#each attention.data.items as i (i.title)}
-      <div class="item" animate:flip={{ duration: ms(300) }} out:fade={{ duration: ms(200) }}>
+      <div class="item" in:opens out:shuts>
         <strong>{i.title}</strong>{#if i.text}<p>{i.text}</p>{/if}
         <div class="btns">{#if i.retry}<button class="btn" onclick={() => retry(i.retry)}>Try again</button>{/if}
           {#each i.links as [href, text] (text)}<a class="btn plain" {href}>{text}</a>{/each}</div>
@@ -55,7 +56,7 @@
       <div class="head2"><h2>Working on now</h2><a class="link" href="/jobs">All</a></div>
       {#if working.data}
         {#each working.data.running as j (j.id)}
-          <div transition:slide={{ duration: ms(300) }}>
+          <div in:opens out:shuts>
             <Row picture={j.picture} title={j.label} text={[j.step, j.note].filter(Boolean).join(", ")} big onopen={(img) => job(j, img)}>
               {#if j.progress != null}<Bar pct={j.progress} label={j.label} thin />{/if}
             </Row>
@@ -65,7 +66,7 @@
       {/if}<Wait panel={working} height={46} />
       {#each downloading.data?.running ?? [] as d (d.hash)}
         {@const picture = d.item_id && `/picture/${d.app}/${d.item_id}/poster`}
-        <div transition:slide={{ duration: ms(300) }}><Row {picture} title={d.title} side="{Math.round(d.pct)}%" onopen={(img) => open("title", { title: d.title, picture, downloads: downloading.data.briefs[`${d.app}/${d.item_id}`] }, img)}><Bar pct={d.pct} label={d.title} thin /></Row></div>
+        <div in:opens out:shuts><Row {picture} title={d.title} side="{Math.round(d.pct)}%" onopen={(img) => open("title", { title: d.title, picture, downloads: downloading.data.briefs[`${d.app}/${d.item_id}`] }, img)}><Bar pct={d.pct} label={d.title} thin /></Row></div>
       {/each}
       {#if downloading.data && !downloading.data.running.length}<p class="muted">Nothing is downloading{downloading.data.paused ? `, ${downloading.data.paused} paused` : ""}.</p>{/if}
     </section>
@@ -96,7 +97,7 @@
   </div>
   <div>
     {#if watching.data?.rows.length}
-      <section class="card" style:order="2" transition:slide={{ duration: ms(300) }}>
+      <section class="card" style:order="2" in:opens out:shuts>
         <h2>Watching now</h2>
         {#each watching.data.rows as r (r.w.who + r.w.device + r.w.title)}
           <Row picture={r.w.picture} title={r.w.title} side={r.w.paused ? "Paused" : r.w.left_s ? `${r.left} left` : ""} text={[r.w.who, r.w.device].filter(Boolean).join(" on ")} big onopen={r.w.at ? (img) => seen(r, img) : null}><Bar pct={r.w.pct} label={r.w.title} thin /></Row>

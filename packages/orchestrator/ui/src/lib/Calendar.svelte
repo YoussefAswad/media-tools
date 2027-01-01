@@ -3,7 +3,7 @@
   // "week" below is whichever of the two is shown.
   import { tick, untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { read, whenPulled } from "./api.svelte.js";
+  import { moving as quiet, read, whenPulled } from "./api.svelte.js";
   import Icon from "./Icon.svelte";
   import Row from "./Row.svelte";
   import { open } from "./sheet.svelte.js";
@@ -73,6 +73,7 @@
     if (moving || (dir && !next)) dir = 0;
     if (moving) return;
     moving = true;
+    quiet(ms(380));
     const wide = track.parentElement.clientWidth;
     const moves = [...track.children].map((w) => w.animate([at(px), at(-dir * wide)], { duration: ms(dir ? 340 : 240), easing: SPRING, fill: "forwards" }));
     await Promise.allSettled(moves.map((m) => m.finished));
@@ -158,7 +159,7 @@
   .stage { overflow: hidden; margin: -4px -4px; padding: 4px 0; touch-action: pan-y; }
   .track { display: grid; grid-template-columns: repeat(3, 1fr); width: 300%; margin-left: -100%; }
   .track .week { will-change: transform; max-width: none; margin: 0; padding: 0 4px; align-content: start; }
-  .week button { position: relative; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border-radius: 8px; background: var(--raise); color: var(--fg); font-size: 13px; transition: transform .25s var(--spring), box-shadow .2s; }
+  .week button { position: relative; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border-radius: 8px; background: var(--raise); color: var(--fg); font-size: 13px; transition: transform .25s var(--spring); }
   /* six rows of squares: every month is as tall, so nothing below jumps */
   .month .week button { aspect-ratio: 1; }
   .month img { object-position: 50% 22%; }
