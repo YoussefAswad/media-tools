@@ -1,15 +1,15 @@
 // What lies on top of the tabs: a page that slid in from the side, and the sheet that comes up
 // from the bottom. Each is a step in the browser's history, so the phone's back button undoes it.
-export const PAGES = ["upcoming", "settings", "downloads"];
+export const PAGES = { upcoming: "/upcoming", settings: "/config", downloads: "/downloads" };
 
-const asked = location.pathname.match(/^\/next\/(\w+)$/)?.[1];
+const asked = Object.keys(PAGES).find((id) => PAGES[id] === location.pathname);
 // a reload with the sheet open starts without it
 if (history.state?.sheet) history.replaceState({ ...history.state, sheet: false }, "");
 // opened by its address: a tab lies under it, so there is somewhere to go back to
-if (PAGES.includes(asked) && !history.state?.page) {
-  const tab = asked === "downloads" ? "internet" : "";
-  history.replaceState(null, "", `/next${tab && "/" + tab}`);
-  history.pushState({ page: asked, depth: 1, tab }, "", `/next/${asked}`);
+if (asked && !history.state?.page) {
+  const tab = asked === "downloads" ? "/internet" : "/";
+  history.replaceState(null, "", tab);
+  history.pushState({ page: asked, depth: 1, tab }, "", PAGES[asked]);
 }
 const fromHistory = () => (history.state?.page ? { id: history.state.page, depth: history.state.depth } : null);
 
@@ -38,7 +38,7 @@ export function visit(id) {
   if (id === page?.id) return close();
   const depth = (page?.depth ?? 0) + 1;
   // from the sheet: the page takes its place in the history
-  history[sheet ? "replaceState" : "pushState"]({ page: id, depth, tab: history.state?.page ? history.state.tab : location.pathname.slice(6) }, "", `/next/${id}`);
+  history[sheet ? "replaceState" : "pushState"]({ page: id, depth, tab: history.state?.page ? history.state.tab : location.pathname }, "", PAGES[id]);
   onward = true;
   sheet = null;
   page = { id, depth };

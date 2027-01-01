@@ -48,7 +48,7 @@
   async function out() {
     if (!(await act("/logout"))) return;
     forget();
-    location.href = "/login?next=/next";
+    location.href = "/login";
   }
   function tab(e) {
     if (e.key !== "Tab" || e.shiftKey) return;

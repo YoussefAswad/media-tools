@@ -153,13 +153,15 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
   `packages/orchestrator/README.md`** — adding a filter dimension needs no JavaScript, just a
   `.filters` group (or a `<select name=...>`) named in the panel's `data-chip-filters`.
   `static/` is `poll.js` (the engine), `actions.js` (buttons that act in place) + one file per page that needs more.
-- **`/next` is a trial of the same UI with real movement** (Svelte 5, source in `packages/orchestrator/ui`,
+- **The UI is an app drawn in the browser** (Svelte 5, source in `packages/orchestrator/ui`,
   built by the Dockerfile's node stage into `web/next/`, which is not in git). It reads the `/ui/*`
   panels with `Accept: application/json` (`partial()` then returns the template's context) and posts to
   the ordinary routes, so a renamed context key breaks it: `tests/test_next_ui.py`. The tabs lie side by side;
   the other pages slide in over them (`lib/sheet.svelte.js` keeps both those and the bottom sheet in the
   browser's history), and links to the old addresses are caught in `App.svelte`. Move only `transform`
-  and `opacity`, and measure in Firefox too: smooth scrolling and strips wider than the screen stutter there. Never name a
+  and `opacity`, and measure in Firefox too: smooth scrolling and strips wider than the screen stutter there. `page()` sends the app at
+  every address; the templates of the full pages are drawn only with `web.classic: true` (the way back to
+  the old UI, also kept whole in the tag `v0.52.0`) or when the app is not built. Never name a
   variable `props`, `state` or `derived` there: Svelte then reads `$props()` as a store.
 - **The login is a page, not HTTP basic auth** (`web/session.py`): password managers cannot fill in
   the browser's own dialog. A signed cookie, nothing stored per session. A new router for pages

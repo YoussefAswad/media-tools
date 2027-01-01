@@ -1,17 +1,20 @@
-"""The app at /next: a trial of the same pages with real movement, drawn in the browser.
+"""The app's files, and the address it had while it was tried out.
 
-It reads the ``/ui/*`` panels as JSON and posts to the same routes as the other pages, so nothing
-here knows about jobs or downloads. Source: ``packages/orchestrator/ui``."""
+The app itself is sent by ``page()`` in ``web/deps.py`` at the ordinary addresses. It reads the same
+routes as data, so nothing here knows about jobs or downloads. Source: ``packages/orchestrator/ui``."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from orchestrator.web.deps import NEXT_DIR, require_ui_auth
+from orchestrator.web.deps import require_ui_auth
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
+
+_NOW_AT = {"activity": "/jobs", "system": "/monitoring", "settings": "/config",
+           "library": "/library", "internet": "/internet", "upcoming": "/upcoming", "downloads": "/downloads"}
 
 
 class Assets(StaticFiles):
@@ -26,7 +29,4 @@ class Assets(StaticFiles):
 @router.get("/next")
 @router.get("/next/{tab}")
 def next_page(tab: str = "") -> Response:
-    index = NEXT_DIR / "index.html"
-    if not index.is_file():
-        raise HTTPException(404, "This app is not built. Run `npm run build` in packages/orchestrator/ui.")
-    return FileResponse(index, headers={"Cache-Control": "no-cache"})
+    return RedirectResponse(_NOW_AT.get(tab, "/"), status_code=303)

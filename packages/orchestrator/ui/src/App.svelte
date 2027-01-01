@@ -5,7 +5,7 @@
   import { fly } from "svelte/transition";
   import { moving, net, note, Panel } from "./lib/api.svelte.js";
   import Icon from "./lib/Icon.svelte";
-  import { open, shown, surface, visit, visited, wentOn } from "./lib/sheet.svelte.js";
+  import { open, PAGES, shown, surface, visit, visited, wentOn } from "./lib/sheet.svelte.js";
   import Sheet from "./lib/Sheet.svelte";
   import { isCalm, ms, SPRING } from "./lib/util.js";
   import Activity from "./pages/Activity.svelte";
@@ -17,21 +17,23 @@
   import System from "./pages/System.svelte";
   import Upcoming from "./pages/Upcoming.svelte";
 
-  const TABS = [["overview", "Overview", Overview], ["activity", "Activity", Activity], ["library", "Library", Library], ["internet", "Internet", Internet], ["system", "System", System]];
+  const TABS = [["overview", "Overview", Overview, "/"], ["activity", "Activity", Activity, "/jobs"], ["library", "Library", Library, "/library"], ["internet", "Internet", Internet, "/internet"], ["system", "System", System, "/monitoring"]];
   const OVER = { upcoming: Upcoming, settings: Settings, downloads: Downloads };
   const apps = new Panel("/ui/ov-apps", 60);
   let row = $state();
-  const first = Math.max(0, TABS.findIndex(([id]) => id === (history.state?.page ? history.state.tab : location.pathname.slice(6))));
+  const jobIn = (path) => path.match(/^\/jobs\/([^/]+)$/)?.[1];
+  const asked = jobIn(location.pathname); // a link in a notification leads to one job
+  const first = Math.max(0, TABS.findIndex((t) => t[3] === (history.state?.page ? history.state.tab : asked ? "/jobs" : location.pathname)));
   let active = $state(first); // the tab that is lit
   let settled = $state(first); // the page that came to rest: only then does it start to work
   let pill = $state();
   const now = $derived(shown());
   const over = $derived(visited());
   const stack = $derived(over ? [over] : []); // kept by {#each} as it was, while it leaves
-  let aim = $state.raw(null); // the part of a page a link leads to
+  let aim = $state.raw(location.hash ? { tab: first, at: location.hash.slice(1) } : null); // the part of a page a link leads to
   let changed = $state(0); // something was done in the sheet, so the lists ask again
 
-  onMount(() => { row.scrollLeft = first * row.clientWidth; scrolled(); });
+  onMount(() => { row.scrollLeft = first * row.clientWidth; scrolled(); if (asked) { rest(); open("job", { id: asked }); } });
   const width = () => row?.clientWidth || 1;
   let settle;
   function scrolled() {
@@ -45,7 +47,7 @@
   }
   function rest() {
     settled = active;
-    if (!history.state?.sheet && !history.state?.page) history.replaceState(null, "", active ? `/next/${TABS[active][0]}` : "/next");
+    if (!history.state?.sheet && !history.state?.page) history.replaceState(null, "", TABS[active][3]);
   }
   let sliding = false;
   /** To another tab. Not the browser's smooth scrolling, which Firefox can run between the page's own
@@ -87,20 +89,18 @@
   const come = () => { moving(ms(400)); const from = wentOn() ? 100 : -25; return { duration: ms(400), easing: (t) => 1 - (1 - t) ** 4, css: (_, u) => `transform: translateX(${from * u}%)` }; };
   const part = () => { moving(ms(360)); const to = wentOn() ? -25 : 100; return { duration: ms(360), easing: (t) => t ** 4, css: (_, u) => `transform: translateX(${to * u}%)` }; };
 
-  // links written for the old pages, by the server too, open their page here
-  const OLD = { "/upcoming": "upcoming", "/config": "settings", "/downloads": "downloads" };
-  const TAB = { "/": 0, "/jobs": 1, "/library": 2, "/internet": 3, "/monitoring": 4 };
+  // links inside the app, the server's too, slide to their page instead of loading it
   function follow(e) {
     const a = e.target.closest?.('a[href^="/"]');
     if (!a || a.target || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const { pathname, hash } = new URL(a.href);
-    const id = OLD[pathname] ?? pathname.match(/^\/next\/(\w+)$/)?.[1];
-    const job = pathname.match(/^\/jobs\/([^/]+)$/)?.[1];
-    if (id in OVER) visit(id);
+    const id = Object.keys(PAGES).find((p) => PAGES[p] === pathname);
+    const job = jobIn(pathname), tab = TABS.findIndex((t) => t[3] === pathname);
+    if (id) visit(id);
     else if (job) open("job", { id: job });
-    else if (pathname in TAB) {
-      if (hash) aim = { tab: TAB[pathname], at: hash.slice(1) };
-      if (TAB[pathname] !== active || over) go(TAB[pathname]);
+    else if (tab >= 0) {
+      if (hash) aim = { tab, at: hash.slice(1) };
+      if (tab !== active || over) go(tab);
     }
     else return;
     e.preventDefault();

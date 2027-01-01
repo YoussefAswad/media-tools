@@ -147,6 +147,8 @@ class WebConfig(BaseModel):
     basic_auth_password: str | None = None
     #: first day of the week in the calendar.
     week_start: Literal["saturday", "sunday", "monday"] = "monday"
+    #: show the pages from before the new app, at the same addresses.
+    classic: bool = False
 
 
 class CoreConfig(BaseModel):

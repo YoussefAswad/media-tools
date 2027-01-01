@@ -1,10 +1,9 @@
-"""The app at /next reads the same panels as the other pages, as data."""
+"""The app reads the same panels as the other pages, as data."""
 
 from __future__ import annotations
 
 import pytest
 from orchestrator.web import deps
-from orchestrator.web.routes import next_ui
 from test_hub import client  # noqa: F401
 
 PANELS = {
@@ -27,14 +26,24 @@ def test_every_panel_the_app_reads_is_also_data(client, panel) -> None:  # noqa:
     assert client.get(f"/ui/{panel}").headers["content-type"].startswith("text/html")
 
 
-def test_the_page_is_served_for_every_tab_and_says_when_it_is_not_built(client, tmp_path, monkeypatch) -> None:  # noqa: F811
-    monkeypatch.setattr(next_ui, "NEXT_DIR", tmp_path)
-    assert client.get("/next").status_code == 404
+PAGES = ("/", "/jobs", "/library", "/internet", "/monitoring", "/config", "/upcoming", "/downloads")
+
+
+def test_the_app_is_at_every_address_and_the_old_pages_are_one_setting_away(client, tmp_path, monkeypatch) -> None:  # noqa: F811
+    assert "topbar" in client.get("/").text, "not built: the templates"
     (tmp_path / "index.html").write_text("<p>app</p>")
-    for path in ("/next", "/next/activity"):
+    monkeypatch.setattr(deps, "NEXT_DIR", tmp_path)
+    for path in PAGES:
         r = client.get(path)
-        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
-    assert deps.NEXT_DIR.name == "next"
+        assert r.text == "<p>app</p>" and r.headers["cache-control"] == "no-cache" and r.headers["vary"] == "Accept"
+        assert client.get(path, headers=DATA).headers["content-type"] == "application/json"
+    monkeypatch.setattr(client.app.state.services.config.web, "classic", True)
+    assert all("topbar" in client.get(path).text for path in PAGES)
+
+
+def test_the_address_from_the_trial_leads_to_the_page(client) -> None:  # noqa: F811
+    for old, new in (("/next", "/"), ("/next/activity", "/jobs"), ("/next/settings", "/config"), ("/next/gone", "/")):
+        assert client.get(old, follow_redirects=False).headers["location"] == new
 
 
 @pytest.mark.parametrize("path,key", [("library", "roots"), ("internet", "default_iec"), ("downloads", "kinds"), ("config", "raw")])

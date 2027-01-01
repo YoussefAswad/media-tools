@@ -12,7 +12,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 
@@ -23,7 +23,7 @@ from orchestrator.web.session import login_enabled, signed_in
 _HERE = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=str(_HERE / "templates"))
 STATIC_DIR = _HERE / "static"
-#: the app at /next, built from packages/orchestrator/ui (absent until it is built)
+#: the app, built from packages/orchestrator/ui (absent until it is built)
 NEXT_DIR = _HERE / "next"
 
 #: download types offered by the ledger's filters and forms.
@@ -75,18 +75,27 @@ def partial(
     request: Request, name: str, ctx: dict | None = None, *, status_code: int = 200
 ) -> HTMLResponse | JSONResponse:
     """Render a `_partial.html` for a polling panel. Every `/ui/*` route ends in one of these,
-    so the boilerplate is worth exactly one function. The app at /next asks for JSON and gets what
+    so the boilerplate is worth exactly one function. The app asks for JSON and gets what
     the template would have been given: one route, two ways to draw it."""
     if wants_data(request):
         return JSONResponse(jsonable_encoder(ctx or {}), status_code=status_code, headers={"Cache-Control": "no-store"})
     return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
 
 
+#: pages that are always templates: the one before signing in, and the one that says no.
+_ALWAYS = {"login.html", "refused.html"}
+
+
 def page(
     request: Request, name: str, ctx: dict | None = None, *, status_code: int = 200
-) -> HTMLResponse | JSONResponse:
-    """Render a full page (one that extends base.html). Same mechanics as :func:`partial`; the
-    two names are what tells a reader which kind of response a route returns."""
+) -> Response:
+    """A full page. The app draws it in the browser, so what is sent is the app itself, which asks
+    the same address again for the data. The template (one that extends base.html) is for
+    ``web.classic`` and for an app that was not built."""
+    index = NEXT_DIR / "index.html"
+    if (request.method == "GET" and name not in _ALWAYS and not wants_data(request)
+            and not services_of(request).config.web.classic and index.is_file()):
+        return FileResponse(index, headers={"Cache-Control": "no-cache", "Vary": "Accept"})
     return partial(request, name, ctx, status_code=status_code)
 
 
@@ -103,7 +112,7 @@ FORM_ERRORS = {
 
 def after_form(request: Request, error: str | None = None, *, spot: str = "") -> RedirectResponse:
     """Back to the Internet page, with what was wrong if anything was. A redirect hides that from
-    a script, so the app at /next is told outright."""
+    a script, so the app is told outright."""
     if error and wants_data(request):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, FORM_ERRORS[error])
     where = f"/internet?error={error}" if error else f"/internet{spot}"

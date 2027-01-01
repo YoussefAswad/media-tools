@@ -147,6 +147,7 @@ web:
   basic_auth_user: ${ORCH_UI_USER:-}
   basic_auth_password: ${ORCH_UI_PASSWORD:-}
   week_start: monday               # first day in the calendar: saturday | sunday | monday
+  # classic: true                  # the pages from before the new app, at the same addresses
 
 # What the per-file pipeline does, in order. A step runs because it is in this list — there are
 # no enable_* booleans any more. Order is load-bearing: ledger first so consumed bandwidth is

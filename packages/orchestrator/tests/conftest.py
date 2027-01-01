@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from mediacore.audit import Audit
 from mediacore.db import open_db
 from mediacore.models import ArrInstance, CoreConfig
@@ -15,6 +16,13 @@ from orchestrator.metrics import Metrics
 from orchestrator.queue import JobQueue
 from orchestrator.services import Services
 from orchestrator.wan_usage import WanUsage
+from orchestrator.web import deps
+
+
+@pytest.fixture(autouse=True)
+def _no_app(tmp_path, monkeypatch) -> None:
+    """Full pages come as templates, whether or not the app happens to be built here."""
+    monkeypatch.setattr(deps, "NEXT_DIR", tmp_path / "no-app")
 
 
 def mk(
