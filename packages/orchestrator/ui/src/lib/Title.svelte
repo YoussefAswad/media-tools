@@ -11,7 +11,7 @@
 
   let { about, ondone, only = false } = $props();
   const was = untrack(() => about);
-  const at = ["sonarr", "radarr"].includes(appOf(was.picture)) ? was.picture.split("/").slice(2, 4).join("/") : null;
+  const at = was.at ?? (["sonarr", "radarr"].includes(appOf(was.picture)) ? was.picture.split("/").slice(2, 4).join("/") : null);
   let more = $state.raw(null);
   let trouble = $state(!at);
   let busy = $state("");
@@ -20,7 +20,7 @@
   const links = $derived(was.links?.length ? was.links : more?.links ?? []);
 
   async function load() {
-    try { more = JSON.parse(await read(`/ui/title/${at}`)); } catch { trouble = !more; }
+    try { more = JSON.parse(await read(`/ui/title/${at}${was.number ? `?season=${was.number[0]}&episode=${was.number[1]}` : ""}`)); } catch { trouble = !more; }
   }
   onMount(() => { if (at) load(); });
   async function pause(d) {

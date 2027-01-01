@@ -31,12 +31,14 @@ class Assets(StaticFiles):
 
 
 @router.get("/manifest.json")
-def manifest(bar: str = "") -> dict:
+def manifest(bar: str = "", colour: str = "") -> dict:
     """What a phone installs. ``bar`` is the background of the chosen colour, as rrggbb: Firefox paints
-    the phone's bar from here and not from the page."""
+    the phone's bar from here and not from the page. ``colour`` is its name, for the icon."""
     told = json.loads((deps.STATIC_DIR / "manifest.json").read_text())
     if re.fullmatch(r"[0-9a-f]{6}", bar):
         told |= {"theme_color": f"#{bar}", "background_color": f"#{bar}"}
+    if re.fullmatch(r"[a-z]+", colour) and (deps.STATIC_DIR / "icons" / f"{colour}-192.png").is_file():
+        told["icons"] = [i | {"src": i["src"].replace("purple", colour)} for i in told["icons"]]
     return told
 
 

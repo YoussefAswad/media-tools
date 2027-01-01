@@ -854,6 +854,12 @@ def test_the_phones_bar_has_the_chosen_colour(client, bar, colour):
     assert told["theme_color"] == told["background_color"] == colour and told["id"] == "/"
 
 
+@pytest.mark.parametrize(("colour", "icon"), [("green", "green"), ("", "purple"), ("../x", "purple"), ("pink", "purple")])
+def test_the_icon_has_the_chosen_colour(client, colour, icon):
+    for i in client.get("/manifest.json", params={"colour": colour}).json()["icons"]:
+        assert f"/icons/{icon}-" in i["src"] and client.get(i["src"]).headers["content-type"] == "image/png"
+
+
 @pytest.mark.parametrize("path", ["/", "/jobs", "/library", "/internet", "/downloads", "/monitoring"])
 def test_pages_start_as_skeletons_and_hold_their_height(client, path):
     html = client.get(path).text

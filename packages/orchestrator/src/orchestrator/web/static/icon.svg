@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Fills the square, with the drawing inside the middle 80%, so a phone can crop it to any shape.
-       icon-192.png and icon-512.png are this file, rendered with rsvg-convert. -->
-  <rect width="512" height="512" fill="#0f141a"/>
-  <rect x="116" y="146" width="280" height="220" rx="30" fill="none" stroke="#60a5fa" stroke-width="24"/>
-  <path d="M222 206v100l84-50z" fill="#60a5fa" stroke="#60a5fa" stroke-width="14" stroke-linejoin="round"/>
+       icons/ has this file in each colour of the app, rendered with rsvg-convert. -->
+  <rect width="512" height="512" fill="#161221"/>
+  <rect x="116" y="146" width="280" height="220" rx="30" fill="none" stroke="#a980f5" stroke-width="24"/>
+  <path d="M222 206v100l84-50z" fill="#a980f5" stroke="#a980f5" stroke-width="14" stroke-linejoin="round"/>
 </svg>

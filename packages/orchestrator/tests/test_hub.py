@@ -261,6 +261,9 @@ def test_watching_now_is_hidden_when_nobody_is(client) -> None:
     class Jellyfin:
         sessions = ()
 
+        def local(self, path):
+            return path.replace("/media/", "/data/")
+
         def playing(self):
             return self.sessions
 
@@ -274,6 +277,27 @@ def test_watching_now_is_hidden_when_nobody_is(client) -> None:
     html = client.get("/ui/ov-watching").text
     assert "Show S01E04" in html and "10 min left" in html and "Zoe on TV, converted while playing" in html
     assert "/picture/jellyfin/cd2/poster" in html
+
+
+def test_what_is_being_watched_leads_to_its_title(client, monkeypatch) -> None:
+    from mediacore.jellyfin import JellyfinClient
+    from orchestrator.titles import TitleInfo
+    jellyfin = JellyfinClient("http://j", "k", path_map={"/data/Shows": "/media/tv"})
+    monkeypatch.setattr(jellyfin, "playing", lambda: [{"NowPlayingItem": {
+        "Id": "ab1", "SeriesName": "Show", "ParentIndexNumber": 1, "IndexNumber": 4, "Path": "/media/tv/Show/a.mkv"}}])
+    client.services.jellyfin = jellyfin
+    info = TitleInfo("sonarr", "Show", None, frozenset(), 7)
+    monkeypatch.setattr(client.services.titles, "lookup", lambda path: info if path == "/data/Shows/Show/a.mkv" else None)
+    [row] = client.get("/ui/ov-watching", headers={"accept": "application/json"}).json()["rows"]
+    assert (row["w"]["at"], row["w"]["number"]) == ("sonarr/7", [1, 4])
+
+
+def test_the_links_of_one_episode(client, monkeypatch) -> None:
+    client.arrs["sonarr"]._titles = [{"id": 7, "title": "Glass Mountain", "tmdbId": 5}]
+    links = lambda: dict(client.get("/ui/title/sonarr/7?season=1&episode=4").json()["links"])  # noqa: E731
+    assert links()["TMDb"].endswith("/tv/5")
+    monkeypatch.setattr(type(client.services.numbering), "on", True)
+    assert links()["TMDb"].endswith("/tv/5/season/1/episode/4")
 
 
 def test_app_links_show_the_icon_they_have(client) -> None:

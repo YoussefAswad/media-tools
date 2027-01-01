@@ -24,6 +24,8 @@
 
   const title = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, lines: [r.when, r.away] }, img);
   const job = (r, img) => open("job", { id: r.id, title: r.label, picture: r.picture, text: r.text }, img);
+  const seen = (r, img) => open("title", { title: r.w.title, picture: r.w.picture, at: r.w.at, number: r.w.number, known: r.w.at.startsWith("radarr"),
+    lines: [[r.w.who, r.w.device].filter(Boolean).join(" on "), [r.w.paused && "Paused", r.w.left_s && `${r.left} left`, r.w.converting && "converted while playing"].filter(Boolean).join(", ")] }, img);
   const retry = async (id) => { if (await act(`/jobs/${id}/retry`)) { attention.load(); working.load(); } };
   const first = $derived(coming.data?.rows[0]);
   const v = $derived(internet.data?.v);
@@ -97,7 +99,7 @@
       <section class="card" style:order="2" transition:slide={{ duration: ms(300) }}>
         <h2>Watching now</h2>
         {#each watching.data.rows as r (r.w.who + r.w.device + r.w.title)}
-          <Row picture={r.w.picture} title={r.w.title} side={r.w.paused ? "Paused" : r.w.left_s ? `${r.left} left` : ""} text={[r.w.who, r.w.device].filter(Boolean).join(" on ")} big><Bar pct={r.w.pct} label={r.w.title} thin /></Row>
+          <Row picture={r.w.picture} title={r.w.title} side={r.w.paused ? "Paused" : r.w.left_s ? `${r.left} left` : ""} text={[r.w.who, r.w.device].filter(Boolean).join(" on ")} big onopen={r.w.at ? (img) => seen(r, img) : null}><Bar pct={r.w.pct} label={r.w.title} thin /></Row>
         {/each}
       </section>
     {/if}

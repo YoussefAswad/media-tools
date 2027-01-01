@@ -104,6 +104,9 @@ class Watching:
     paused: bool
     converting: bool
     picture: str | None
+    #: the title in its arr, as ``sonarr/7``, when the file is one of theirs
+    at: str | None = None
+    number: tuple[int, int] | None = None
 
 
 class _Kept:
@@ -263,7 +266,12 @@ class Hub:
     # --- watching --------------------------------------------------------------------
     def _read_playing(self) -> list[Watching]:
         jellyfin = self.services.jellyfin
-        return [_watching(s) for s in (jellyfin.playing() if jellyfin else None) or []]
+        return [_watching(s, self._title_at(s["NowPlayingItem"].get("Path")))
+                for s in (jellyfin.playing() if jellyfin else None) or []]
+
+    def _title_at(self, path: str | None) -> str | None:
+        info = self.services.titles.lookup(self.services.jellyfin.local(path)) if path else None
+        return f"{info.app}/{info.item_id}" if info and info.item_id else None
 
     def watching(self) -> list[Watching]:
         return self._playing.get() or []
@@ -493,7 +501,7 @@ def movie_release(m: dict) -> Release | None:
     return Release("radarr", m["id"], _movie_title(m), dated[0], False, dated[1], bool(m.get("hasFile")), ids_of(m))
 
 
-def _watching(session: dict) -> Watching:
+def _watching(session: dict, owner: str | None = None) -> Watching:
     item, play = session["NowPlayingItem"], session.get("PlayState") or {}
     total, at = item.get("RunTimeTicks") or 0, play.get("PositionTicks") or 0
     title = item.get("Name") or "Something"
@@ -505,5 +513,6 @@ def _watching(session: dict) -> Watching:
         title=title, who=session.get("UserName") or "", device=session.get("DeviceName") or "",
         pct=min(100.0, 100 * at / total) if total else 0.0, left_s=max(0, total - at) // 10_000_000,
         paused=bool(play.get("IsPaused")), converting=play.get("PlayMethod") == "Transcode",
-        picture=picture_url("jellyfin", item.get("SeriesId") or item.get("Id")),
+        picture=picture_url("jellyfin", item.get("SeriesId") or item.get("Id")), at=owner,
+        number=(item.get("ParentIndexNumber") or 0, item["IndexNumber"]) if item.get("IndexNumber") is not None else None,
     )

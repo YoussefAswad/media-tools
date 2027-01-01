@@ -216,16 +216,20 @@ def _home(services: Services, app: str) -> str | None:
 
 
 @router.get("/ui/title/{app}/{item_id}")
-def ui_title(request: Request, app: Literal["sonarr", "radarr"], item_id: int) -> dict:
+def ui_title(request: Request, app: Literal["sonarr", "radarr"], item_id: int, season: int | None = None,
+             episode: int | None = None) -> dict:
     """What its details say about a show or a movie: how much of it is here, what is being
-    downloaded, and its pages elsewhere. Only for the app."""
+    downloaded, and its pages elsewhere, those of one episode if asked. Only for the app."""
     services, iec = services_of(request), iec_of(request)
     item = services.hub.title(app, item_id)
+    ids = ids_of(item) if item else {}
+    if episode is not None and services.numbering.on:  # files have TMDb's numbers only then
+        ids["number"] = (season or 0, episode)
     downloads = [d for d in services.hub.downloads() if (d.app, d.item_id) == (app, item_id)]
     plan = _plan_left(request) if any(d.state == "paused" for d in downloads) else None
     return {
         "iec": iec, "here": _here(app, item) if item else None,
-        "links": links(app, ids_of(item), _home(services, app)) if item else [],
+        "links": links(app, ids, _home(services, app)) if item else [],
         "downloads": [_brief(d, iec) for d in downloads],
         "plan": human_bytes(plan, iec=iec) if plan and plan > 0 else None,
     }

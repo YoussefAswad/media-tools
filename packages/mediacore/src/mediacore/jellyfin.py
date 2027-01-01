@@ -131,6 +131,13 @@ class JellyfinClient:
                 return self.path_map[src] + local_path[len(src) :]
         return local_path
 
+    def local(self, path: str) -> str:
+        """The other way round: where a file Jellyfin speaks of is for us."""
+        for ours, theirs in sorted(self.path_map.items(), key=lambda p: len(p[1]), reverse=True):
+            if path.startswith(theirs):
+                return ours + path[len(theirs) :]
+        return path
+
     def find_item(self, local_path: str, *, refresh_index: bool = True) -> str | None:
         """The Jellyfin item id for a local media path, or None.
 

@@ -30,7 +30,8 @@ export function paint(id = colour()) {
   // manifest, which it reads at every start and uses from the next one on
   const bg = hex(getComputedStyle(document.body).backgroundColor);
   const manifest = document.querySelector('link[rel="manifest"]');
-  const href = `/manifest.json?bar=${bg.slice(1)}`;
+  const href = `/manifest.json?bar=${bg.slice(1)}&colour=${id}`;
   if (manifest && manifest.getAttribute("href") !== href) manifest.setAttribute("href", href);
+  for (const l of document.querySelectorAll('link[rel$="icon"]')) l.href = `/static/icons/${id}-192.png`;
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) if (matchMedia(m.media).matches) m.content = bg;
 }
