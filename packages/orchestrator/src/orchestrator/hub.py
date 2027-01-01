@@ -175,7 +175,14 @@ class Hub:
 
     def _read_torrents(self) -> dict[str, dict] | None:
         qbit = self.services.qbit
-        return qbit.torrents() if qbit else None
+        found = qbit.torrents() if qbit else None
+        return None if found is None else {h: t for key, t in found.items() for h in (key, *_hashes(t))}
+
+    def _hash_now(self, infohash: str) -> str:
+        """The hash qBittorrent goes by. One with both kinds of hash changes from the old to the new
+        once it starts, while the arrs still speak of the old one."""
+        h = infohash.lower()
+        return ((self._torrents.get() or {}).get(h) or {}).get("hash") or h
 
     def silent(self) -> list[str]:
         """The configured arrs whose queue cannot be read right now."""
@@ -188,12 +195,14 @@ class Hub:
         for app in APPS:
             groups: dict[str, list[dict]] = {}
             for row in (self._queues[app].get() or []) if self._configured(app) else []:
-                groups.setdefault((row.get("downloadId") or f"row-{row['id']}").lower(), []).append(row)
+                key = self._hash_now(row.get("downloadId") or f"row-{row['id']}")
+                groups.setdefault(key, []).append(row)
             out += [_download(app, key, rows, torrents.get(key)) for key, rows in groups.items()]
         return out
 
     def find(self, infohash: str) -> Download | None:
-        return next((d for d in self.downloads() if d.hash == infohash.lower()), None)
+        h = self._hash_now(infohash)
+        return next((d for d in self.downloads() if d.hash == h), None)
 
     def replace(self, d: Download) -> None:
         self._client(d.app).replace_download(d.queue_id)
@@ -343,6 +352,10 @@ def _shrink(data: bytes | None, width: int) -> bytes | None:
         input=data, capture_output=True, timeout=20, check=True,
     )
     return done.stdout or None
+
+
+def _hashes(torrent: dict) -> list[str]:
+    return [h.lower()[:40] for k in ("infohash_v1", "infohash_v2") if (h := torrent.get(k))]
 
 
 def _download(app: str, key: str, rows: list[dict], torrent: dict | None) -> Download:

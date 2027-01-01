@@ -536,3 +536,16 @@ def test_a_grab_is_said_with_a_link_to_the_title(client, app, item, payload, tit
     assert (first.title, first.click) == (title, page) and "WEBDL-2160p" in first.body and "x.y" in first.body
     assert second.click.startswith(page.rsplit("/", 2)[0])
     assert client.services.queue.list(limit=5) == []
+
+
+def test_a_torrent_with_two_hashes_is_found_by_either(client) -> None:
+    """It goes by the new one as soon as it starts; Radarr speaks of the old one a while longer."""
+    new = "d" * 64
+    client.services.qbit = Qbit({new[:40]: {
+        "hash": new[:40], "infohash_v1": FILM.lower(), "infohash_v2": new, "state": "downloading",
+        "size": 10 * GB, "amount_left": 9 * GB, "dlspeed": 1_000_000, "eta": 60}})
+    client.arrs["radarr"].rows = [_film(status="paused", size=0, sizeleft=0)]
+    [film] = [d for d in client.services.hub.downloads() if d.app == "radarr"]
+    assert (film.state, film.left, film.hash) == ("running", 9 * GB, new[:40])
+    client.post(f"/queue/{FILM}/stop")  # from a page drawn before it changed
+    assert client.services.qbit.calls == [("stop", new[:40])]
