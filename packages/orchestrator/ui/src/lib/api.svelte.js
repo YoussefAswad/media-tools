@@ -2,6 +2,12 @@
 const HEADERS = { Accept: "application/json", "X-Requested-With": "poll" };
 const KEPT = "next:";
 
+// what each address last answered, so a page that was just left is there again at once
+const memory = new Map();
+let still = Promise.resolve();
+/** Something is sliding for this long. Answers wait for it: nothing is drawn in the middle of a move. */
+export const moving = (time) => { still = new Promise((r) => setTimeout(r, time)); };
+
 /** Whether the last question got an answer. */
 export const net = $state({ ok: true });
 /** A short message at the bottom of the screen. */
@@ -15,8 +21,14 @@ export function say(text, bad = false) {
   hide = setTimeout(() => (note.text = ""), bad ? 7000 : 2500);
 }
 
-function signIn() {
+/** Nothing of what was shown stays on the device. */
+export function forget() {
+  memory.clear();
   for (const k of Object.keys(localStorage)) if (k.startsWith(KEPT)) localStorage.removeItem(k);
+}
+
+function signIn() {
+  forget();
   location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
 }
 
@@ -31,22 +43,34 @@ export async function read(url) {
   net.ok = r.status < 502;
   if (r.status === 401) signIn();
   if (!r.ok) throw new Error(String(r.status));
-  return r.text();
+  const text = await r.text();
+  await still;
+  return text;
+}
+
+/** Post a form, and hand back the answer, or nothing when there was none. */
+export async function send(url, form) {
+  const body = form && new URLSearchParams(Object.entries(form).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v ?? ""]])));
+  try {
+    const r = await fetch(url, { method: "POST", headers: HEADERS, redirect: "manual", body });
+    if (r.status === 401) signIn();
+    return r;
+  } catch {
+    say("No answer from the server. Check how things stand, then try again.", true);
+    return null;
+  }
 }
 
 /** Post to one of the ordinary routes. They answer with a redirect, which is a yes. */
-export async function act(url) {
-  let r;
-  try {
-    r = await fetch(url, { method: "POST", headers: HEADERS, redirect: "manual" });
-  } catch {
-    say("No answer from the server. Check how things stand, then try again.", true);
-    return false;
-  }
+export async function act(url, form) {
+  const r = await send(url, form);
+  if (!r) return false;
   if (r.type === "opaqueredirect" || r.ok) return true;
-  if (r.status === 401) signIn();
-  const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-  say(doc.querySelector(".card.alert p")?.textContent.trim() || "That did not work.", true);
+  const text = await r.text();
+  let why;
+  if (r.headers.get("content-type")?.includes("json")) why = JSON.parse(text).detail;
+  else why = new DOMParser().parseFromString(text, "text/html").querySelector(".card.alert p")?.textContent.trim();
+  say(typeof why === "string" && why ? why : "That did not work.", true);
   return false;
 }
 
@@ -61,7 +85,7 @@ export class Panel {
     this.url = url;
     this.seconds = seconds;
     try {
-      const kept = localStorage.getItem(KEPT + url);
+      const kept = memory.get(url) ?? localStorage.getItem(KEPT + url);
       if (kept) { this.data = JSON.parse(kept); this.#text = kept; }
     } catch { /* start empty */ }
   }
@@ -76,6 +100,7 @@ export class Panel {
       this.failed = false;
       if (text === this.#text) return;
       this.#text = text;
+      memory.set(url, text);
       this.data = JSON.parse(text);
       // only the plain panels: a search is not worth keeping
       if (!url.includes("?")) try { localStorage.setItem(KEPT + url, text); } catch { /* full */ }
@@ -97,9 +122,11 @@ export function keep(panels, on) {
     const soon = setTimeout(() => panels.forEach((p) => p.asked || p.load()), 900);
     return () => clearTimeout(soon);
   }
-  panels.forEach((p) => p.load());
-  const timers = panels.map((p) => setInterval(() => document.hidden || p.load(), p.seconds * 1000));
-  const back = () => document.hidden || panels.forEach((p) => p.load());
+  // a panel can ask to be left alone, while someone picks from its list
+  const ask = (p) => (p.asked && p.hold?.()) || p.load();
+  panels.forEach(ask);
+  const timers = panels.map((p) => setInterval(() => document.hidden || ask(p), p.seconds * 1000));
+  const back = () => document.hidden || panels.forEach(ask);
   document.addEventListener("visibilitychange", back);
   return () => {
     timers.forEach(clearInterval);

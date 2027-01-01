@@ -1,11 +1,12 @@
 <script>
   // A title with its poster. Pressing it opens the details, and the poster goes along.
-  let { picture, title, side = "", text = "", bad = false, big = false, dot = false, onopen = null, children = null, after = null } = $props();
+  let { picture, title, side = "", text = "", bad = false, big = false, dot = false, onopen = null, children = null, before = null, after = null } = $props();
   let img = $state();
 </script>
 
 <div class="row" class:big>
   {#if onopen}<button class="open" aria-label="Details of {title}" onclick={() => onopen(img)}></button>{/if}
+  {@render before?.()}
   {#if picture}<img bind:this={img} class="poster" src={picture} alt="" decoding="async" />{/if}
   <div class="grow">
     <div class="line"><strong>{title}</strong>{#if side}<span class="side">{side}</span>{/if}</div>

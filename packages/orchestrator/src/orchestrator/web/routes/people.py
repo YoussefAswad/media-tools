@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from orchestrator.config import SHARED, OrchestratorConfig, QuotasConfig
 from orchestrator.services import Services
-from orchestrator.web.deps import back, partial, require_ui_auth, services_of
+from orchestrator.web.deps import after_form, back, partial, require_ui_auth, services_of
 from orchestrator.web.plan import PLAN_UNITS, limit_parts, parse_limit
 
 log = logging.getLogger(__name__)
@@ -136,11 +136,6 @@ def _save(services: Services, **changed: dict) -> None:
         services.reload_config()
 
 
-def _done(error: str | None = None) -> Response:
-    where = f"/internet?error={error}" if error else "/internet#people"
-    return RedirectResponse(where, status_code=303)
-
-
 def _new_key(cfg: QuotasConfig, name: str) -> str:
     base = re.sub(r"[\W_]+", "-", name.casefold()).strip("-") or "person"
     taken = {*cfg.people, *cfg.resolved_quotas(), SHARED}
@@ -183,18 +178,18 @@ def people_add(
     cfg = _on_disk(services).quotas
     name, size = " ".join(name.split()), parse_limit(limit, limit_unit)
     if not name:
-        return _done("name")
+        return after_form(request, "name")
     if any(cfg.person_name(k).casefold() == name.casefold() for k in cfg.people):
-        return _done("taken")
+        return after_form(request, "taken")
     if size is None:
-        return _done("share")
+        return after_form(request, "share")
     key = _new_key(cfg, name)
     people, quotas = _plain(cfg.people), _plain(cfg.quotas)
     # Without a limit they count to the household, like everyone else without one.
     people[key] = {"label": name, "quota": cfg.default_quota}
     _with_limit(cfg, key, size, people, quotas)
     _save(services, people=people, quotas=quotas)
-    return _done()
+    return after_form(request, spot="#people")
 
 
 @router.post("/people/{key}/edit")
@@ -206,13 +201,13 @@ def people_edit(
     cfg = _on_disk(services).quotas
     name, size = " ".join(name.split()), parse_limit(limit, limit_unit)
     if key not in cfg.people:
-        return _done()
+        return after_form(request, spot="#people")
     if not name:
-        return _done("name")
+        return after_form(request, "name")
     if any(k != key and cfg.person_name(k).casefold() == name.casefold() for k in cfg.people):
-        return _done("taken")
+        return after_form(request, "taken")
     if size is None:
-        return _done("share")
+        return after_form(request, "share")
     people, quotas = _plain(cfg.people), _plain(cfg.quotas)
     if name != cfg.person_name(key):
         people[key]["label"] = name
@@ -224,7 +219,7 @@ def people_edit(
     _save(services, people=people, quotas=quotas)
     if changed:
         services.quota_periods.clear_quota_alert(changed)
-    return _done()
+    return after_form(request, spot="#people")
 
 
 @router.post("/people/{key}/delete")
@@ -234,14 +229,14 @@ def people_delete(request: Request, key: str) -> Response:
     services = services_of(request)
     cfg = _on_disk(services).quotas
     if key not in cfg.people:
-        return _done()
+        return after_form(request, spot="#people")
     people, quotas = _plain(cfg.people), _plain(cfg.quotas)
     if _own_quota(cfg, key) == key:
         quotas.pop(key, None)
     people.pop(key)
     devices = {d: who for d, who in cfg.devices.items() if who != key}
     _save(services, people=people, quotas=quotas, devices=devices)
-    return _done()
+    return after_form(request, spot="#people")
 
 
 @router.post("/quota/{key}/limit")
@@ -253,9 +248,9 @@ def quota_limit(
     cfg = _on_disk(services).quotas
     size = parse_limit(limit, limit_unit)
     if cfg.destination(key) != (key, ""):
-        return _done()
+        return after_form(request, spot="#people")
     if size is None:
-        return _done("share")
+        return after_form(request, "share")
     bucket = cfg.resolved_quotas()[key]
     if size != bucket.allocation_bytes:
         quotas = _plain(cfg.quotas)
@@ -264,7 +259,7 @@ def quota_limit(
             quotas.get(key, bucket.model_dump(exclude_defaults=True)), size)
         _save(services, quotas=quotas)
         services.quota_periods.clear_quota_alert(key)
-    return _done()
+    return after_form(request, spot="#people")
 
 
 # --- whose device, whose download -----------------------------------------------------------

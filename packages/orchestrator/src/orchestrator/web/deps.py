@@ -67,23 +67,47 @@ def has_arrs(request: Request) -> bool:
     return bool(arr.sonarr or arr.radarr)
 
 
+def wants_data(request: Request) -> bool:
+    return request.headers.get("accept") == "application/json"
+
+
 def partial(
     request: Request, name: str, ctx: dict | None = None, *, status_code: int = 200
 ) -> HTMLResponse | JSONResponse:
     """Render a `_partial.html` for a polling panel. Every `/ui/*` route ends in one of these,
     so the boilerplate is worth exactly one function. The app at /next asks for JSON and gets what
     the template would have been given: one route, two ways to draw it."""
-    if request.headers.get("accept") == "application/json":
+    if wants_data(request):
         return JSONResponse(jsonable_encoder(ctx or {}), status_code=status_code, headers={"Cache-Control": "no-store"})
     return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
 
 
 def page(
     request: Request, name: str, ctx: dict | None = None, *, status_code: int = 200
-) -> HTMLResponse:
+) -> HTMLResponse | JSONResponse:
     """Render a full page (one that extends base.html). Same mechanics as :func:`partial`; the
     two names are what tells a reader which kind of response a route returns."""
-    return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
+    return partial(request, name, ctx, status_code=status_code)
+
+
+#: why a form was not saved, keyed by what the redirect carries.
+FORM_ERRORS = {
+    "date": "That date could not be read. Nothing was changed.",
+    "future": "That time has not happened yet. Nothing was changed.",
+    "limit": "That plan size could not be read. Nothing was changed.",
+    "name": "A person needs a name. Nothing was changed.",
+    "taken": "Someone with that name is already listed. Nothing was changed.",
+    "share": "That limit could not be read. Nothing was changed.",
+}
+
+
+def after_form(request: Request, error: str | None = None, *, spot: str = "") -> RedirectResponse:
+    """Back to the Internet page, with what was wrong if anything was. A redirect hides that from
+    a script, so the app at /next is told outright."""
+    if error and wants_data(request):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, FORM_ERRORS[error])
+    where = f"/internet?error={error}" if error else f"/internet{spot}"
+    return RedirectResponse(where, status_code=303)
 
 
 #: pages whose buttons post to a route another page shares.

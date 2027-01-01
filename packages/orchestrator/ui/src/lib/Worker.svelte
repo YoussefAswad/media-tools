@@ -2,7 +2,7 @@
   // Whether files are being processed, and the switch for it. It changes the moment it is pressed.
   import { act } from "./api.svelte.js";
   import { open } from "./sheet.svelte.js";
-  let { panel, title } = $props();
+  let { panel, title, children = null } = $props();
   let wish = $state(null);
   const d = $derived(panel.data);
   const paused = $derived(wish ?? d?.paused);
@@ -21,7 +21,9 @@
 <header>
   <div><h1>{title}</h1>
     <p>{#if d}{paused ? (d.running ? "Paused, finishing the current file" : "Paused") : d.running ? "Working" : "Idle"}{d.waiting ? `, ${d.waiting} waiting` : ""}{:else}&nbsp;{/if}</p></div>
-  {#if d}
+  <span>{@render children?.()}{#if d}
     <button class="btn" class:plain={!paused} onclick={() => (paused ? set(false) : ask())}>{paused ? "Resume" : "Pause"}</button>
-  {/if}
+  {/if}</span>
 </header>
+
+<style>span { display: flex; gap: 8px; }</style>

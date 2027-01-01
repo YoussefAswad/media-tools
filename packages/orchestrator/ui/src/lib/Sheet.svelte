@@ -5,8 +5,8 @@
   import { fade } from "svelte/transition";
   import { act, read, say } from "./api.svelte.js";
   import Bar from "./Bar.svelte";
-  import { COLOURS, choose, colour } from "./colours.js";
-  import { close } from "./sheet.svelte.js";
+  import Form from "./Form.svelte";
+  import { close, open } from "./sheet.svelte.js";
   import { ms, SPRING } from "./util.js";
 
   let { it, apps = [], ondone } = $props();
@@ -20,7 +20,6 @@
   let job = $state.raw(null);
   let trouble = $state(false);
   let busy = $state(false);
-  let tone = $state(colour());
 
   const big = $derived(about.banner && from?.classList.contains("wide"));
 
@@ -54,8 +53,12 @@
       source.style.visibility = target.style.visibility = "hidden";
       travel(target, a, b, radius, () => (target.style.visibility = ""));
     }
-    if (kind === "job") load();
-    return () => before?.focus?.({ preventScroll: true });
+    let again;
+    if (kind === "job") {
+      load();
+      again = setInterval(() => document.hidden || load(), 4000);
+    }
+    return () => { clearInterval(again); before?.focus?.({ preventScroll: true }); };
   });
 
   function leave() {
@@ -69,7 +72,7 @@
   }
 
   async function load() {
-    try { job = JSON.parse(await read(`/ui/jobs/${about.id}`)); } catch { trouble = true; }
+    try { job = JSON.parse(await read(`/ui/jobs/${about.id}`)); } catch { trouble = !job; }
   }
   async function press(what, words) {
     busy = true;
@@ -91,8 +94,8 @@
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && close()} />
-<button class="scrim" class:light={kind === "more"} aria-label="Close" tabindex="-1" transition:fade|global={{ duration: ms(260) }} style:opacity={held ? Math.max(0.2, 1 - pull / 500) : 1} onclick={close}></button>
-<div class="sheet" class:tall={kind === "job"} class:held role="dialog" aria-modal="true" aria-label={about.title} tabindex="-1" bind:this={box}
+<button class="scrim" aria-label="Close" tabindex="-1" transition:fade|global={{ duration: ms(260) }} style:opacity={held ? Math.max(0.2, 1 - pull / 500) : 1} onclick={close}></button>
+<div class="sheet" class:tall={kind === "job"} class:held role="dialog" aria-modal="true" aria-label={about.title ?? "Job"} tabindex="-1" bind:this={box}
   in:rise|global out:rise|global={{ back: true }} onoutrostart={leave} style:transform="translateY({pull}px)">
   <div class="grip" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     <i class="handle"></i>
@@ -100,9 +103,9 @@
     <div class="top">
       {#if about.picture && !big}<img class="poster" bind:this={hero} src={about.picture} alt="" draggable="false" />{/if}
       <div>
-        <h2>{about.title}</h2>
+        <h2>{about.title ?? job?.title ?? "…"}</h2>
         {#each (about.lines ?? []).filter(Boolean) as l (l)}<p>{l}</p>{/each}
-        {#if about.text}<p>{about.text}</p>{/if}
+        {#if about.text ?? (!about.title && job?.words)}<p>{about.text ?? job.words}</p>{/if}
       </div>
     </div>
   </div>
@@ -113,13 +116,14 @@
         <div in:fade={{ duration: ms(200) }}>
           {#if job.job.status === "processing"}
             <p class="muted">{[job.running.step, job.running.note].filter(Boolean).join(", ")}</p>
-            {#if job.running.progress != null}<Bar pct={job.running.progress} label={about.title} />{/if}
+            {#if job.running.progress != null}<Bar pct={job.running.progress} label={job.title} />{/if}
           {/if}
-          {#if job.over && job.job.error}<p class="bad">{job.job.error}</p>{/if}
+          {#if job.job.error}<p class="bad">{job.job.error}</p>{/if}
           {#each job.steps as s, i (i)}
             <div class="step"><div class="line"><strong>{s.name}</strong><span class="muted">{s.took || s.when}</span></div><p class="muted">{s.text}</p></div>
           {/each}
           <dl><div><dt>Added</dt><dd>{job.added}</dd></div><div><dt>Last change</dt><dd>{job.updated}</dd></div><div><dt>Tried</dt><dd>{job.tries}</dd></div></dl>
+          {#if job.steps.at(-1)?.path}<p class="muted path">{job.steps.at(-1).path}</p>{/if}
         </div>
       {:else if trouble}<p class="muted">This could not be loaded. It may have been removed from the list.</p>
       {:else}<div class="bone" style="height: 120px"></div>{/if}
@@ -128,7 +132,7 @@
       <div class="btns">
         {#if ["dead", "failed", "canceled"].includes(job.job.status)}<button class="btn" disabled={busy} onclick={() => press("retry", "Trying again")}>Try again</button>
         {:else if job.job.status === "queued"}<button class="btn" disabled={busy} onclick={() => press("cancel", "Cancelled")}>Cancel it</button>{/if}
-        <a class="btn plain" href="/jobs/{about.id}">Full page</a>
+        {#if job.job.status !== "processing"}<button class="btn plain bad" onclick={() => open("confirm", { title: "Remove it from the list?", text: "The file itself is not touched.", yes: "Remove", danger: true, run: () => press("delete", "Removed") })}>Remove</button>{/if}
       </div>
     {/if}
   {:else if kind === "confirm"}
@@ -136,16 +140,9 @@
       <button class="btn plain" onclick={close}>Cancel</button>
       <button class="btn" class:danger={about.danger} onclick={() => { const run = about.run; close(); run(); }}>{about.yes}</button>
     </div>
-  {:else if kind === "more"}
-    <nav>{#each about.links as [name, href] (href)}<a {href}>{name}</a>{/each}</nav>
-    <h3>Colours</h3>
-    <div class="colours" role="group" aria-label="Colours">
-      {#each COLOURS as [id, name] (id)}
-        <button type="button" data-colour={id} aria-pressed={tone === id} onclick={() => { tone = id; choose(id); }}><span><i></i></span>{name}</button>
-      {/each}
-    </div>
-    {#await about.pace then n}<p class="muted hint">{n} pictures a second in this browser.</p>{/await}
-    {#if about.hint}<p class="muted hint">{about.hint}</p>{/if}
+  {:else if kind === "form"}<Form {about} />
+  {:else if kind === "facts"}
+    <div class="scroll"><dl>{#each about.facts as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl><p class="muted path">{about.path}</p></div>
   {:else if link}
     <div class="btns"><a class="btn plain" href={link.url} target="_blank" rel="noopener">Open {link.name}</a></div>
   {/if}
@@ -153,7 +150,6 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 40; width: 100%; border-radius: 0; background: rgba(0, 0, 0, .55); }
-  .light { background: rgba(0, 0, 0, .25); }
   .sheet { position: fixed; z-index: 50; inset: auto 0 0; max-width: 560px; max-height: 88dvh; margin: 0 auto; display: flex; flex-direction: column; outline: none;
     padding: 0 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--card); will-change: transform; transition: transform .35s var(--spring); }
   .sheet.held { transition: none; }
@@ -166,19 +162,11 @@
   .poster { width: 92px; height: 138px; flex: none; object-fit: cover; border-radius: 10px; background: var(--track); user-select: none; }
   h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
   .top p { margin: 6px 0 0; color: var(--muted); }
-  .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .sheet > :global(.scroll) { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .path { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; }
   .step { padding: 8px 0; }
   .step strong { font-weight: 500; }
   .step p { margin: 1px 0 0; font-size: 14px; overflow-wrap: anywhere; }
   .btns { display: flex; gap: 8px; padding-top: 14px; }
   .btns > * { flex: 1; }
-  nav { display: grid; }
-  nav a { padding: 10px 2px; color: var(--fg); font-size: 16px; font-weight: 500; text-decoration: none; }
-  h3 { margin: 10px 0; font-size: 15px; }
-  .colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
-  .colours button { display: grid; justify-items: center; gap: 5px; padding: 0; border-radius: 14px; background: none; color: inherit; font-size: 12.5px; }
-  .colours span { display: grid; place-items: end; width: 100%; height: 46px; padding: 8px; border-radius: 12px; background: linear-gradient(90deg, var(--bg) 50%, var(--card) 50%); box-shadow: inset 0 0 0 1px var(--track); }
-  .colours i { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); }
-  .colours [aria-pressed="true"] span { box-shadow: 0 0 0 2.5px var(--accent); }
-  .hint { font-size: 14px; margin: 8px 0 0; }
 </style>

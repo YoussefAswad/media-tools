@@ -3,12 +3,13 @@
   import { fade, fly, slide } from "svelte/transition";
   import { act, keep, Panel } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
+  import Icon from "../lib/Icon.svelte";
   import Row from "../lib/Row.svelte";
   import { open } from "../lib/sheet.svelte.js";
   import { arrive, ms, size } from "../lib/util.js";
   import Worker from "../lib/Worker.svelte";
 
-  let { on, go, apps, changed } = $props();
+  let { on, apps, changed } = $props();
   const worker = new Panel("/ui/ov-state", 4);
   const attention = new Panel("/ui/ov-attention", 15);
   const working = new Panel("/ui/ov-now", 3);
@@ -28,7 +29,7 @@
   let banner = $state();
 </script>
 
-<Worker panel={worker} title="Overview" />
+<Worker panel={worker} title="Overview"><a class="btn plain round" href="/config" aria-label="Settings"><Icon name="settings" /></a></Worker>
 
 {#if attention.data?.items.length}
   <section class="card alert" transition:slide={{ duration: ms(300) }}>
@@ -46,7 +47,7 @@
 <div class="cols">
   <div>
     <section class="card">
-      <div class="head2"><h2>Working on now</h2><button class="link" onclick={() => go(2)}>All</button></div>
+      <div class="head2"><h2>Working on now</h2><a class="link" href="/jobs">All</a></div>
       {#if working.data}
         {#each working.data.running as j (j.id)}
           <div transition:slide={{ duration: ms(300) }}>
@@ -64,7 +65,7 @@
     </section>
 
     <section class="card">
-      <div class="head2"><h2>Coming up</h2><button class="link" onclick={() => go(1)}>All</button></div>
+      <div class="head2"><h2>Coming up</h2><a class="link" href="/upcoming">All</a></div>
       {#if coming.data}
         {#if coming.data.silence}<p class="bad">{coming.data.silence}</p>{/if}
         {#if first}
@@ -78,7 +79,7 @@
     </section>
 
     <section class="card">
-      <div class="head2"><h2>Recently processed</h2><button class="link" onclick={() => go(2)}>All</button></div>
+      <div class="head2"><h2>Recently processed</h2><a class="link" href="/jobs">All</a></div>
       {#if recent.data}
         {#each recent.data.rows as r, i (r.id ?? r.label)}
           <div animate:flip={{ duration: ms(380) }} in:fly|global={arrive(i)} out:fade={{ duration: ms(160) }}>
@@ -107,7 +108,7 @@
       </section>
     {/if}
     <section class="card">
-      <h2>Internet</h2>
+      <div class="head2"><h2>Internet</h2><a class="link" href="/internet">All</a></div>
       {#if v}
         {#if v.limit}
           <p class="big" class:bad={v.left < 0}>{size(v.left, internet.data.iec)} <small>{v.left >= 0 ? "left" : "over the plan"}</small></p>
@@ -120,7 +121,7 @@
       {:else}<div class="bone" style="height: 260px"></div>{/if}
     </section>
     <section class="card">
-      <h2>Server</h2>
+      <div class="head2"><h2>Server</h2><a class="link" href="/monitoring">All</a></div>
       {#if server.data}<dl>{#each server.data.rows as r (r.name)}<div><dt>{r.name}</dt><dd><i class="dot {r.tone}"></i>{r.text}</dd></div>{/each}</dl>
       {:else}<div class="bone" style="height: 200px"></div>{/if}
     </section>

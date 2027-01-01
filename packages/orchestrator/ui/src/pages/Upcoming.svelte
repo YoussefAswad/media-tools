@@ -3,6 +3,7 @@
   import { fade, fly } from "svelte/transition";
   import { keep, Panel } from "../lib/api.svelte.js";
   import Calendar from "../lib/Calendar.svelte";
+  import Head from "../lib/Head.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
   import { open } from "../lib/sheet.svelte.js";
@@ -16,7 +17,7 @@
   const details = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, lines: [r.when || r.what || "No date yet", r.away] }, img);
 </script>
 
-<header><h1>Coming up</h1></header>
+<Head title="Coming up" back />
 <div class="tools"><Segments label="Kind" bind:value={app} options={[["", "All"], ["sonarr", "Episodes"], ["radarr", "Movies"]]} /></div>
 
 <section class="card"><Calendar {app} {on} /></section>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import yaml
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 from mediacore.config import parse_config, save_text
@@ -27,7 +28,7 @@ def config_save(request: Request, raw: str = Form(...)) -> HTMLResponse:
     services = services_of(request)
     try:
         parse_config(OrchestratorConfig, raw, suffix=services.config_path.suffix or ".yaml")
-    except (ValidationError, ValueError) as exc:
+    except (ValidationError, ValueError, yaml.YAMLError) as exc:
         return page(request, "config.html", {
             "raw": raw, "error": str(exc), "login": login_enabled(services)}, status_code=400)
     save_text(services.config_path, raw)

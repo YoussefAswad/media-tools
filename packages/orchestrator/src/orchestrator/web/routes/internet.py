@@ -14,7 +14,14 @@ from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from orchestrator.config import SHARED
-from orchestrator.web.deps import page, partial, require_ui_auth, services_of
+from orchestrator.web.deps import (
+    FORM_ERRORS,
+    after_form,
+    page,
+    partial,
+    require_ui_auth,
+    services_of,
+)
 from orchestrator.web.localtime import day_label, local, to_utc, viewer_zone, zone
 from orchestrator.web.plan import (
     PLAN_UNITS,
@@ -37,16 +44,6 @@ router = APIRouter(dependencies=[Depends(require_ui_auth)])
 #: downloads listed on the page itself; the rest are one tap away.
 _RECENT_DOWNLOADS = 6
 
-#: why a form was not saved, keyed by what the redirect carries.
-_ERRORS = {
-    "date": "That date could not be read. Nothing was changed.",
-    "future": "That time has not happened yet. Nothing was changed.",
-    "limit": "That plan size could not be read. Nothing was changed.",
-    "name": "A person needs a name. Nothing was changed.",
-    "taken": "Someone with that name is already listed. Nothing was changed.",
-    "share": "That limit could not be read. Nothing was changed.",
-}
-
 
 @router.get("/internet", response_class=HTMLResponse)
 def internet_page(request: Request, error: str | None = None) -> HTMLResponse:
@@ -55,7 +52,7 @@ def internet_page(request: Request, error: str | None = None) -> HTMLResponse:
         "wan_on": services.source_enabled("wan"),
         "has_previous": services.quota_periods.previous() is not None,
         "default_iec": plan_iec(services, None),
-        "error": _ERRORS.get(error or ""),
+        "error": FORM_ERRORS.get(error or ""),
     })
 
 
@@ -94,6 +91,8 @@ def ui_net_people(
         "rows": people_rows(result, cfg, services.devices()),
         "people": owners,
         "result": result,
+        # worked out, so not among its fields when this is sent as data
+        "sums": {"ok": result.reconciles, "attributed": result.attributed, "household": result.household},
         "unknown": result.unknown_targets,
         "first_day": day_label(_dt.date.fromisoformat(first)) if first else None,
         "iec": plan_iec(services, units),
@@ -182,10 +181,6 @@ def _period_form(
             "limit_bytes": size}
 
 
-def _done(error: str | None = None) -> Response:
-    return RedirectResponse(f"/internet?error={error}" if error else "/internet", status_code=303)
-
-
 @router.post("/quota/renew")
 def quota_renew(
     request: Request, limit: str = Form(""), limit_unit: str = Form(""), note: str = Form("")
@@ -200,14 +195,14 @@ def quota_renew(
     services = services_of(request)
     size = parse_limit(limit, limit_unit)
     if size is None:
-        return _done("limit")
+        return after_form(request, "limit")
     now = _dt.datetime.now(_dt.UTC)
     period_id = services.quota_periods.add(
         start_date=now.date().isoformat(), start_time=f"{now:%H:%M}",
         limit_bytes=size, note=(note.strip() or None),
     )
     services.capture_period_split(period_id)
-    return _done()
+    return after_form(request)
 
 
 @router.post("/quota-periods/add")
@@ -217,9 +212,9 @@ def quota_periods_add(
 ) -> Response:
     fields = _period_form(request, start_date, start_time, limit, limit_unit, tz)
     if isinstance(fields, str):
-        return _done(fields)
+        return after_form(request, fields)
     services_of(request).quota_periods.add(**fields, note=(note.strip() or None))
-    return _done()
+    return after_form(request)
 
 
 @router.post("/quota-periods/{period_id}/edit")
@@ -230,12 +225,12 @@ def quota_periods_edit(
 ) -> Response:
     fields = _period_form(request, start_date, start_time, limit, limit_unit, tz)
     if isinstance(fields, str):
-        return _done(fields)
+        return after_form(request, fields)
     services_of(request).quota_periods.update(period_id, **fields, note=(note.strip() or None))
-    return _done()
+    return after_form(request)
 
 
 @router.post("/quota-periods/{period_id}/delete")
 def quota_periods_delete(request: Request, period_id: int) -> Response:
     services_of(request).quota_periods.delete(period_id)
-    return _done()
+    return after_form(request)

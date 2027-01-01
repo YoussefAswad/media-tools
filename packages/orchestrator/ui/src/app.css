@@ -45,7 +45,7 @@ header p { margin: 1px 0 0; font-size: 14px; color: var(--muted); }
 .card.alert { background: var(--alert); }
 .head2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .head2 h2 { margin: 0; }
-.link { background: none; color: var(--accent); font-size: 14px; font-weight: 500; padding: 10px 0 10px 16px; margin: -10px 0; }
+.link { background: none; text-decoration: none; color: var(--accent); font-size: 14px; font-weight: 500; padding: 10px 0 10px 16px; margin: -10px 0; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 500; text-decoration: none; transition: transform .2s var(--spring), opacity .2s; }
 .btn:active { transform: scale(.94); }
 .btn:disabled { opacity: .4; }
@@ -65,4 +65,19 @@ dt { color: var(--muted); } dd { margin: 0; text-align: right; font-variant-nume
 .bone { border-radius: 14px; background: var(--raise); animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .45; } }
 input[type="search"] { width: 100%; min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--card); color: var(--fg); font: inherit; font-size: 16px; }
+input:not([type="search"], [type="checkbox"]), select { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--raise); color: var(--fg); font: inherit; font-size: 16px; }
+input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--mark); }
+select.small { width: auto; max-width: 52%; min-height: 38px; font-size: 14px; }
+.pages select.out, .over select.out { background: var(--card); }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.fact { padding: 8px 0; }
+.fact > p { margin: 1px 0 0; font-size: 14px; }
+.fact strong { font-weight: 500; overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+.figure { font-size: 28px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.figure small { font-size: 15px; font-weight: 500; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.card > .btns { margin-top: 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

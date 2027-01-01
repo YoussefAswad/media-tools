@@ -1,24 +1,34 @@
 <script>
-  // Three pages side by side in one row. A finger moves between them, and the bar follows along.
-  import { onMount } from "svelte";
+  // Five pages side by side in one row. A finger moves between them, and the bar follows along.
+  // The others slide in over them from the side.
+  import { onMount, untrack } from "svelte";
   import { fly } from "svelte/transition";
-  import { net, note, Panel } from "./lib/api.svelte.js";
+  import { moving, net, note, Panel } from "./lib/api.svelte.js";
   import Icon from "./lib/Icon.svelte";
-  import { open, shown } from "./lib/sheet.svelte.js";
+  import { open, shown, surface, visit, visited, wentOn } from "./lib/sheet.svelte.js";
   import Sheet from "./lib/Sheet.svelte";
-  import { isCalm, ms, pace, SPRING } from "./lib/util.js";
+  import { isCalm, ms, SPRING } from "./lib/util.js";
   import Activity from "./pages/Activity.svelte";
+  import Downloads from "./pages/Downloads.svelte";
+  import Internet from "./pages/Internet.svelte";
+  import Library from "./pages/Library.svelte";
   import Overview from "./pages/Overview.svelte";
+  import Settings from "./pages/Settings.svelte";
+  import System from "./pages/System.svelte";
   import Upcoming from "./pages/Upcoming.svelte";
 
-  const TABS = [["overview", "Overview", Overview], ["upcoming", "Coming up", Upcoming], ["activity", "Activity", Activity]];
+  const TABS = [["overview", "Overview", Overview], ["activity", "Activity", Activity], ["library", "Library", Library], ["internet", "Internet", Internet], ["system", "System", System]];
+  const OVER = { upcoming: Upcoming, settings: Settings, downloads: Downloads };
   const apps = new Panel("/ui/ov-apps", 60);
   let row = $state();
-  const first = Math.max(0, TABS.findIndex(([id]) => location.pathname === `/next/${id}`));
+  const first = Math.max(0, TABS.findIndex(([id]) => id === (history.state?.page ? history.state.tab : location.pathname.slice(6))));
   let active = $state(first); // the tab that is lit
   let settled = $state(first); // the page that came to rest: only then does it start to work
   let pill = $state();
   const now = $derived(shown());
+  const over = $derived(visited());
+  const stack = $derived(over ? [over] : []); // kept by {#each} as it was, while it leaves
+  let aim = $state.raw(null); // the part of a page a link leads to
   let changed = $state(0); // something was done in the sheet, so the lists ask again
 
   onMount(() => { row.scrollLeft = first * row.clientWidth; scrolled(); });
@@ -35,16 +45,24 @@
   }
   function rest() {
     settled = active;
-      if (!history.state?.sheet) history.replaceState(null, "", active ? `/next/${TABS[active][0]}` : "/next");
+    if (!history.state?.sheet && !history.state?.page) history.replaceState(null, "", active ? `/next/${TABS[active][0]}` : "/next");
   }
   let sliding = false;
   /** To another tab. Not the browser's smooth scrolling, which Firefox can run between the page's own
       work: the row jumps, and the two pages are animated into place by the graphics chip. Each is
       as large as the screen, because Firefox keeps anything much larger off that chip. */
   async function go(i) {
+    if (over) {
+      // the page on top slides away, and the chosen one is already there
+      if (i !== active) pill.animate([{ transform: `translateX(${active * 100}%)` }, { transform: `translateX(${i * 100}%)` }], { duration: ms(360), easing: SPRING });
+      row.scrollLeft = i * width();
+      active = i;
+      return surface();
+    }
     if (i === active) return row.children[i].scrollTo({ top: 0, behavior: isCalm() ? "auto" : "smooth" });
     if (sliding) return;
     sliding = true;
+    moving(ms(360));
     const w = width(), was = Math.round(row.scrollLeft / w), dir = Math.sign(i - was), away = (i - was) * w;
     const how = { duration: ms(360), easing: SPRING };
     const x = (px) => ({ transform: `translateX(${px}px)` });
@@ -65,29 +83,52 @@
     active = i;
     rest();
   }
-  const more = () => open("more", {
-    title: "More",
-    links: [["Library", "/library"], ["Internet", "/internet"], ["System", "/monitoring"], ["Settings", "/config"]],
-    pace: pace(), hint: isCalm() ? "This device is set to show less motion, so most movement is off here." : "These still open in the old app.",
-  });
+  $effect(() => { if (!over) untrack(rest); });
+  const come = () => { moving(ms(400)); const from = wentOn() ? 100 : -25; return { duration: ms(400), easing: (t) => 1 - (1 - t) ** 4, css: (_, u) => `transform: translateX(${from * u}%)` }; };
+  const part = () => { moving(ms(360)); const to = wentOn() ? -25 : 100; return { duration: ms(360), easing: (t) => t ** 4, css: (_, u) => `transform: translateX(${to * u}%)` }; };
+
+  // links written for the old pages, by the server too, open their page here
+  const OLD = { "/upcoming": "upcoming", "/config": "settings", "/downloads": "downloads" };
+  const TAB = { "/": 0, "/jobs": 1, "/library": 2, "/internet": 3, "/monitoring": 4 };
+  function follow(e) {
+    const a = e.target.closest?.('a[href^="/"]');
+    if (!a || a.target || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const { pathname, hash } = new URL(a.href);
+    const id = OLD[pathname] ?? pathname.match(/^\/next\/(\w+)$/)?.[1];
+    const job = pathname.match(/^\/jobs\/([^/]+)$/)?.[1];
+    if (id in OVER) visit(id);
+    else if (job) open("job", { id: job });
+    else if (pathname in TAB) {
+      if (hash) aim = { tab: TAB[pathname], at: hash.slice(1) };
+      if (TAB[pathname] !== active || over) go(TAB[pathname]);
+    }
+    else return;
+    e.preventDefault();
+  }
 </script>
 
-<svelte:window onresize={() => (row.scrollLeft = active * width())} />
+<svelte:window onresize={() => (row.scrollLeft = active * width())} onclick={follow} onkeydown={(e) => e.key === "Escape" && over && !now && history.back()} />
 
-<div class="pages" bind:this={row} onscroll={scrolled} inert={!!now}>
+<div class="pages" bind:this={row} onscroll={scrolled} inert={!!now || !!over}>
   {#each TABS as [id, name, Page], i (id)}
     <section aria-label={name} inert={i !== settled}>
-      <main><Page on={i === settled} {go} {apps} {changed} /></main>
+      <main><Page on={i === settled && !over} {apps} {changed} aim={aim?.tab === i ? aim : null} /></main>
     </section>
   {/each}
 </div>
+
+{#each stack as p (p.id)}
+  {@const Page = OVER[p.id]}
+  <section class="over" in:come out:part style:z-index={p.depth} inert={!!now || p !== over}>
+    <main><Page on={p === over} /></main>
+  </section>
+{/each}
 
 <nav aria-label="Main" inert={!!now}>
   <i bind:this={pill}></i>
   {#each TABS as [id, name], i (id)}
     <button aria-current={i === active ? "page" : undefined} onclick={() => go(i)}><Icon name={id} />{name}</button>
   {/each}
-  <button onclick={more}><Icon name="more" />More</button>
 </nav>
 
 {#if !net.ok}<p class="off" transition:fly={{ y: -50, duration: ms(300) }}>Not connected. This is how things were last time.</p>{/if}
@@ -100,10 +141,11 @@
 <style>
   .pages { display: flex; height: 100%; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: none; }
   section { flex: 0 0 100%; height: 100%; overflow: hidden auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; contain: strict; }
+  .over { position: fixed; inset: 0; background: var(--bg); will-change: transform; }
   main { max-width: 1100px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) 12px calc(110px + env(safe-area-inset-bottom)); }
-  nav { position: fixed; z-index: 10; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr);
+  nav { position: fixed; z-index: 10; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr);
     padding: 6px; border-radius: 24px; background: var(--raise); box-shadow: 0 4px 18px rgba(0, 0, 0, .25); }
-  nav i { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 4); border-radius: 18px; background: var(--tint); will-change: transform; }
+  nav i { position: absolute; top: 6px; bottom: 6px; left: 6px; width: calc((100% - 12px) / 5); border-radius: 18px; background: var(--tint); will-change: transform; }
   nav button { position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 50px; padding: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 500; transition: color .2s, scale .2s var(--spring); }
   nav button:active { scale: .92; }
   nav button[aria-current] { color: var(--accent); }
