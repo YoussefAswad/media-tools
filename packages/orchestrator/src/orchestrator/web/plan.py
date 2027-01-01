@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from fastapi import Request
+
 from orchestrator.config import QuotasConfig
 from orchestrator.devices import Directory
 from orchestrator.ledger import QuotaPeriod
@@ -44,6 +46,11 @@ def plan_iec(services: Services, units: str | None) -> bool:
         return units.lower() in ("iec", "binary", "gib")
     period = services.quota_periods.latest()
     return period is not None and is_gib(period.limit_bytes)
+
+
+def iec_of(request: Request, units: str | None = None) -> bool:
+    """The same, where the viewer's choice is kept in a cookie by the app."""
+    return plan_iec(request.app.state.services, units or request.cookies.get("units"))
 
 
 def limit_parts(limit_bytes: int) -> tuple[str, str]:
@@ -242,7 +249,7 @@ def people_rows(result: Attribution, cfg: QuotasConfig, who: Directory) -> list[
         ]
 
     def row(key: str, label: str, used: int, devices, *, allocation: int = 0, moved=(),
-            heading: bool = False) -> dict:
+            heading: bool = False, person: str = "", share_of: int = 0) -> dict:
         hosts = {d.host for d in devices}
         given = [
             {"name": r.name, "bytes": r.moved, "into": False,
@@ -250,10 +257,11 @@ def people_rows(result: Attribution, cfg: QuotasConfig, who: Directory) -> list[
             for r in result.reassignments if r.moved and r.device in hosts
         ]
         pct = used / allocation * 100 if allocation else None
-        # Over the allocation the bar is the usage and the tick shows where the limit was.
-        scale = max(used, allocation) if allocation else (result.household or 1)
+        # Over the allocation the bar is the usage and the tick shows where the limit was. People who
+        # share a limit are measured against that, so their bars add up to the one above them.
+        scale = max(used, allocation) if allocation else (share_of or result.household or 1)
         return {
-            "key": key, "label": label, "used": used, "allocation": allocation, "pct": pct,
+            "key": key, "label": label, "person": person, "member": bool(share_of), "used": used, "allocation": allocation, "pct": pct,
             "tone": tone_of(pct), "heading": heading,
             "width": max(0.0, min(used / scale * 100, 100)) if scale else 0,
             "tick": allocation / scale * 100 if pct and pct > 100 else None,
@@ -269,17 +277,20 @@ def people_rows(result: Attribution, cfg: QuotasConfig, who: Directory) -> list[
             if q.used or q.allocation or owners:
                 rows.append(row(
                     f"quota:{q.key}", q.label, q.used, q.devices, allocation=q.allocation,
-                    moved=moved_in(q.key, owners[0].key if owners else "")))
+                    moved=moved_in(q.key, owners[0].key if owners else ""),
+                    person=owners[0].key if owners else ""))
             continue
         if q.allocation:
             rows.append(row(f"quota:{q.key}", q.label, q.used, (), allocation=q.allocation,
                             heading=True))
+        share_of = max(q.used, q.allocation) if q.allocation else 0
         for person in q.people:
             rows.append(row(
                 f"person:{person.key}" if person.key else f"nobody:{q.key}",
                 person.label if person.key else "Not assigned", person.used, person.devices,
-                moved=moved_in(q.key, person.key) if person.key else ()))
+                moved=moved_in(q.key, person.key) if person.key else (),
+                person=person.key, share_of=share_of))
         if q.pooled:
             rows.append(row(f"moved:{q.key}", f"Downloads for {q.label}", q.pooled, (),
-                            moved=moved_in(q.key)))
+                            moved=moved_in(q.key), share_of=share_of))
     return rows

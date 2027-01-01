@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from orchestrator.hub import APPS
 from orchestrator.queue import CANCELED, DEAD, DONE, FAILED, PROCESSING, QUEUED, Job
 from orchestrator.util import human_duration
 from orchestrator.web.deps import back, has_arrs, page, partial, require_ui_auth, services_of
@@ -86,7 +89,7 @@ def ui_failed(request: Request, q: str | None = None, app: str | None = None) ->
     jobs = app_filter(services_of(request).queue.list(
         statuses=(FAILED, DEAD), q=q, limit=_ALL, by_update=True), app)
     return partial(request, "_failed.html", {
-        "count": len(jobs),
+        "count": len(jobs), "narrowed": bool(q or app),
         "jobs": [{"id": j.id, "label": job_title(j), "tries": times(j.attempts),
                   "error": (j.error or "No reason recorded").strip(),
                   "when": when_label(j.updated_at, tz)} for j in jobs[:_FAILED_SHOWN]],
@@ -136,6 +139,13 @@ def _result(job: Job, actions: list[dict]) -> tuple[str, str]:
     return ("same" if text == NOTHING else "changed"), text
 
 
+def _file_of(job: Job, actions: list[dict]) -> dict | None:
+    """The file a job left behind, if it is still there under that name."""
+    app = job.payload.get("app")
+    path = next((a["path"] for a in reversed(actions) if a["path"]), None)
+    return {"app": app, "path": path} if app in APPS and path and Path(path).is_file() else None
+
+
 def _job_view(request: Request, job_id: str) -> dict:
     services, tz = services_of(request), viewer_zone(request)
     job = services.queue.get(job_id)
@@ -153,6 +163,7 @@ def _job_view(request: Request, job_id: str) -> dict:
         "over": job.status in (DEAD, FAILED), "running": running_row(job),
         "added": when_label(job.created_at, tz), "updated": when_label(job.updated_at, tz),
         "tries": times(job.attempts) if job.attempts else "Not yet",
+        "again": _file_of(job, actions) if job.status == DONE else None,
         "steps": [
             {"name": TOOL_WORDS.get(a["tool"], a["tool"]), "text": step_text(a),
              "result": a["result"], "when": when_label(a["ts"], tz),

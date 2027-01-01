@@ -29,8 +29,8 @@ from orchestrator.web.localtime import UTC_ZONE, day_label, local, to_utc, viewe
 from orchestrator.web.plan import (
     Window,
     daily,
+    iec_of,
     owner_name,
-    plan_iec,
     target_key,
     target_options,
 )
@@ -71,7 +71,7 @@ def downloads_page(request: Request) -> HTMLResponse:
     has_period = services_of(request).quota_periods.latest_date() is not None
     return page(request, "downloads.html",
         {"kinds": KINDS, "has_period": has_period, "tz": viewer_zone(request).key,
-         "default_iec": plan_iec(services_of(request), None)},
+         "default_iec": iec_of(request)},
     )
 
 
@@ -93,7 +93,7 @@ def ui_ledger(
     rows = services.ledger.list(start=lo, end=hi, kind=type or None, source=src, q=q, limit=_ALL)
     rows.sort(key=lambda r: r.completed_at or r.recorded_at, reverse=True)
     view = pager(page, _SHOWN, len(rows))
-    cfg, who, iec = services.config.quotas, services.devices(), plan_iec(services, units)
+    cfg, who, iec = services.config.quotas, services.devices(), iec_of(request, units)
     return partial(request, "_ledger.html", {
         "rows": [_entry(r, cfg, who, tz) for r in rows[max(0, view["first"] - 1) : view["last"]]],
         "total": sum(r.total_bytes for r in rows),
@@ -268,7 +268,7 @@ def ui_history_use(
              "share": d.total / (down + up) * 100 if down + up else 0}
             for d in devices
         ],
-        "iec": plan_iec(services, units),
+        "iec": iec_of(request, units),
     })
 
 

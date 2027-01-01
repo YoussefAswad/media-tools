@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from mediacore.audit import ActionRecord
 from orchestrator.web import deps
 from test_hub import client  # noqa: F401
 
@@ -70,3 +71,27 @@ def test_a_pull_asks_everything_again_and_names_the_installed_app(client, tmp_pa
     (tmp_path / "index.html").write_text('<script src="/next-assets/index-Ab1.js"></script>')
     monkeypatch.setattr(deps, "NEXT_DIR", tmp_path)
     assert client.post("/refresh", headers=DATA).json() == {"app": "/next-assets/index-Ab1.js"}
+
+
+def test_one_choice_of_unit_for_every_page(client) -> None:  # noqa: F811
+    client.cookies.set("units", "iec")
+    assert client.get("/ui/mon-disks", headers=DATA).json()["iec"] is True
+    assert "1.91 MiB/s" in client.get("/ui/speed").json()["text"]
+    client.cookies.set("units", "si")
+    assert client.get("/ui/net-total", headers=DATA).json()["iec"] is False
+
+
+def test_episodes_done_together_are_one_line(client, tmp_path) -> None:  # noqa: F811
+    s = client.services
+    last = tmp_path / "Paper Boats.mkv"
+    last.write_bytes(b"x")
+    for label in ("Glass Mountain - S03E01", "Glass Mountain - S03E02", "Paper Boats (2026)"):
+        job = s.queue.enqueue("webhook", {"app": "radarr", "payload": {}}, label=label)
+        s.audit.record(ActionRecord(job_id=job, tool="quality-check", action="check", path=str(last), result="ok"))
+        s.queue.mark_done(job)
+    film, show = client.get("/ui/ov-recent", headers=DATA).json()["rows"]
+    assert (film["label"], film["many"]) == ("Paper Boats (2026)", False)
+    assert show["label"] == "Glass Mountain" and show["text"].startswith("2 episodes")
+    assert client.get(f"/ui/jobs/{job}", headers=DATA).json()["again"] == {"app": "radarr", "path": str(last)}
+    last.unlink()
+    assert client.get(f"/ui/jobs/{job}", headers=DATA).json()["again"] is None

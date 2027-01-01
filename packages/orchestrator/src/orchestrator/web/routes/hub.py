@@ -5,24 +5,27 @@ from __future__ import annotations
 import datetime as _dt
 import logging
 import re
+import shutil
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 
 from orchestrator.hub import APPS, Download, Release, Upcoming, picture_url
+from orchestrator.library import resolve_roots
 from orchestrator.links import links
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import viewer_zone
-from orchestrator.web.plan import plan_iec, plan_view, usage, window
+from orchestrator.web.plan import iec_of, plan_view, usage, window
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
+_GOING = ("running", "stalled", "waiting")
 _PAUSED_SHOWN = 6
 _SOON_SHOWN = 3
 _NAMES = {"sonarr": "Sonarr", "radarr": "Radarr"}
@@ -64,7 +67,7 @@ def _wanted(services: Services, q: str | None, app: str | None) -> list[Download
 @router.get("/ui/queue", response_class=HTMLResponse)
 def ui_queue(request: Request, q: str | None = None, app: str | None = None) -> HTMLResponse:
     services = services_of(request)
-    silent, iec = services.hub.silent(), plan_iec(services, None)
+    silent, iec = services.hub.silent(), iec_of(request)
     return partial(request, "_queue.html", {
         "iec": iec, "rows": [_row(d, iec) for d in _wanted(services, q, app) if d.state != "paused"],
         "silence": _silence(silent) if silent else "", "narrowed": bool(q or app),
@@ -76,7 +79,7 @@ def ui_queue_paused(request: Request, q: str | None = None, app: str | None = No
     """Apart from what is running, because this list hardly changes and can be long."""
     services = services_of(request)
     paused = [d for d in _wanted(services, q, app) if d.state == "paused"]
-    win, iec = window(services), plan_iec(services, None)  # one unit, to compare with what is left
+    win, iec = window(services), iec_of(request)  # one unit, to compare with what is left
     plan = None
     if paused and win.period is not None:
         plan = plan_view(services, win, usage(services, win), viewer_zone(request))["left"]
@@ -84,16 +87,52 @@ def ui_queue_paused(request: Request, q: str | None = None, app: str | None = No
     return partial(request, "_queue_paused.html", {
         "iec": iec,
         "rows": rows[:_PAUSED_SHOWN], "rest": rows[_PAUSED_SHOWN:], "total": sum(d.left for d in paused),
+        "left": plan, "free": _room(services) if paused else None,
         "plan": human_bytes(plan, iec=iec) if plan and plan > 0 else None,
         "narrowed": bool(q or app),
     })
+
+
+def _room(services: Services) -> int | None:
+    """Bytes free where the library is, which is where downloads land."""
+    for root, _ in resolve_roots(services.config):
+        try:
+            return shutil.disk_usage(root).free
+        except OSError:
+            continue
+    return None
+
+
+@router.get("/ui/speed")
+def ui_speed(request: Request) -> dict:
+    """Which of its two speeds qBittorrent is using. Only for the app."""
+    qbit = services_of(request).qbit
+    if qbit is None:
+        return {"enabled": False}
+    if (now := qbit.speed()) is None:
+        return {"enabled": True, "text": "qBittorrent is not answering."}
+    iec = iec_of(request)
+    limits = [f"{human_bytes(n, iec=iec).replace('.00 ', ' ')}/s {way}" for n, way in ((now["down"], "down"), (now["up"], "up")) if n]
+    text = f"Up to {' and '.join(limits)}." if limits else "No limit."
+    if now["until"]:
+        text += f" {'Full' if now['slow'] else 'Slow'} again from {now['until']}."
+    return {"enabled": True, "slow": now["slow"], "text": text}
+
+
+@router.post("/speed")
+def set_speed(request: Request, slow: bool = Form(...)) -> Response:
+    """Until qBittorrent's own schedule changes it the next time."""
+    qbit = services_of(request).qbit
+    if qbit is None or not qbit.set_slow(slow):
+        return _refused(request, "qBittorrent did not accept it, so the speed stays as it was.")
+    return back(request, "/jobs")
 
 
 @router.get("/ui/ov-downloading", response_class=HTMLResponse)
 def ui_ov_downloading(request: Request) -> HTMLResponse:
     downloads = services_of(request).hub.downloads()
     return partial(request, "_ov_downloading.html", {
-        "running": [d for d in downloads if d.state in ("running", "stalled", "waiting")],
+        "running": [d for d in downloads if d.state in _GOING],
         "paused": sum(d.state == "paused" for d in downloads),
     })
 
@@ -122,6 +161,19 @@ def _switch(request: Request, infohash: str, action: Literal["start", "stop"]) -
         services.hub.refresh()
         if not done:
             return _refused(request, "qBittorrent did not accept it, so nothing was changed.")
+    return back(request, "/jobs")
+
+
+@router.post("/queue/stop-all")
+def queue_stop_all(request: Request) -> Response:
+    """Everything the arrs are downloading now. There is no opposite: that could use up the plan."""
+    services = services_of(request)
+    services.hub.refresh()  # one may have started since the page was drawn
+    going = [d.hash for d in services.hub.downloads() if d.state in _GOING]
+    done = not going or (services.qbit is not None and services.qbit.stop("|".join(going)))
+    services.hub.refresh()
+    if not done:
+        return _refused(request, "qBittorrent did not accept it, so nothing was paused.")
     return back(request, "/jobs")
 
 

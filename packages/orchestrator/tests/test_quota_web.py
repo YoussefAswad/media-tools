@@ -129,6 +129,9 @@ def test_the_rows_add_up_whatever_moves_between_them(client) -> None:
     assert sum(r["used"] for r in rows if not r["heading"]) == result.household == 160 * GB
     heading = next(r for r in rows if r["heading"])
     assert heading["used"] == 63 * GB and heading["allocation"] == 90 * GB
+    # measured against the limit they share, so their bars together are as long as the one above
+    members = [r for r in rows if r["member"]]
+    assert len(members) == 4 and sum(r["width"] for r in members) == pytest.approx(heading["width"])
 
 
 def test_someone_with_no_share_gets_a_neutral_bar(client) -> None:

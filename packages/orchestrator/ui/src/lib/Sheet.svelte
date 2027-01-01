@@ -40,6 +40,20 @@
     const start = `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})`;
     c.animate([{ transform: start }, { transform: "none" }], { duration: ms(420), easing: SPRING, fill: "both" }).finished.finally(() => { done(); c.remove(); });
   }
+  // the big card goes with its text on it, which fades as the picture leaves and comes back with it
+  function travelWhole(card, a, b, back, done) {
+    const c = card.cloneNode(true);
+    c.firstElementChild.removeAttribute("style");
+    c.setAttribute("aria-hidden", "true");
+    c.inert = true;
+    c.style.cssText = `position:fixed;z-index:60;margin:0;pointer-events:none;transform-origin:0 0;will-change:transform;left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+    document.body.append(c);
+    const there = { transform: `translate(${b.left - a.left}px,${b.top - a.top}px) scale(${b.width / a.width},${b.height / a.height})` }, here = { transform: "none" };
+    c.lastElementChild.animate([{ opacity: back ? 0 : 1 }, { opacity: back ? 1 : 0 }], { duration: ms(back ? 260 : 180), delay: ms(back ? 120 : 0), fill: "both" });
+    c.animate(back ? [there, here] : [here, there], { duration: ms(420), easing: SPRING, fill: "both" }).finished.finally(() => { done(); c.remove(); });
+  }
+  // what leaves its place while its details are open
+  const place = () => (big ? from.parentElement : from);
   const onScreen = (r) => r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 
   onMount(() => {
@@ -51,8 +65,10 @@
       // where it will be once the sheet, which is still below the screen, has come up
       const b = new DOMRect(t.left, t.top - s.top + innerHeight - s.height, t.width, t.height);
       const radius = getComputedStyle(target).borderRadius;
-      source.style.visibility = target.style.visibility = "hidden";
-      travel(target, a, b, radius, () => (target.style.visibility = ""));
+      const shown = () => (target.style.visibility = "");
+      if (big) travelWhole(place(), a, b, false, shown);
+      else travel(target, a, b, radius, shown);
+      place().style.visibility = target.style.visibility = "hidden";
     }
     let again;
     if (kind === "job") {
@@ -66,15 +82,21 @@
     if (!from) return;
     const source = from, target = hero;
     const b = source.getBoundingClientRect();
-    if (!ms(1) || !target || !source.isConnected || !onScreen(b)) { source.style.visibility = ""; return; }
+    if (!ms(1) || !target || !source.isConnected || !onScreen(b)) { place().style.visibility = ""; return; }
     const radius = getComputedStyle(source).borderRadius;
-    travel(target, target.getBoundingClientRect(), b, radius, () => (source.style.visibility = ""));
+    const t = target.getBoundingClientRect(), shown = () => (place().style.visibility = "");
+    if (big) travelWhole(place(), b, t, true, shown);
+    else travel(target, t, b, radius, shown);
     target.style.visibility = "hidden";
   }
 
   async function load() {
     try { job = JSON.parse(await read(`/ui/jobs/${about.id}`)); } catch { trouble = !job; }
   }
+  const again = () => open("confirm", {
+    title: "Process it again?", yes: "Process", text: "The file is checked as if it were new. It is only rewritten if something in it should go, and removed audio and subtitles cannot be brought back.",
+    run: async () => { if (await act("/rerun", { app_name: job.again.app, path: job.again.path })) { say("In the queue"); ondone?.(); } },
+  });
   async function press(what, words) {
     busy = true;
     if (await act(`/jobs/${about.id}/${what}`)) { say(words); ondone?.(); close(); }
@@ -131,6 +153,7 @@
       <div class="btns">
         {#if ["dead", "failed", "canceled"].includes(job.job.status)}<button class="btn" disabled={busy} onclick={() => press("retry", "Trying again")}>Try again</button>
         {:else if job.job.status === "queued"}<button class="btn" disabled={busy} onclick={() => press("cancel", "Cancelled")}>Cancel it</button>{/if}
+        {#if job.again}<button class="btn plain" onclick={again}>Process again</button>{/if}
         {#if job.job.status !== "processing"}<button class="btn plain bad" onclick={() => open("confirm", { title: "Remove it from the list?", text: "The file itself is not touched.", yes: "Remove", danger: true, run: () => press("delete", "Removed") })}>Remove</button>{/if}
       </div>
     {/if}
@@ -142,6 +165,7 @@
   {:else if kind === "form"}<Form {about} />
   {:else if kind === "facts"}
     <div class="scroll"><dl>{#each about.facts as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl><p class="muted path">{about.path}</p></div>
+    {#if about.press}<div class="btns"><button class="btn plain" onclick={about.press[1]}>{about.press[0]}</button></div>{/if}
   {:else if about.links?.length}
     <Sites links={about.links} />
   {/if}

@@ -3,11 +3,13 @@
   import { fade, fly } from "svelte/transition";
   import { keep, Panel } from "../lib/api.svelte.js";
   import Calendar from "../lib/Calendar.svelte";
+  import Fold from "../lib/Fold.svelte";
   import Head from "../lib/Head.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
   import { open } from "../lib/sheet.svelte.js";
   import { appOf, arrive, ms } from "../lib/util.js";
+  import Wait from "../lib/Wait.svelte";
 
   let { on } = $props();
   const all = new Panel("/ui/upcoming", 600);
@@ -32,7 +34,16 @@
 {#if all.data}
   {#if all.data.silence}<section class="card"><p class="bad">{all.data.silence}</p></section>{/if}
   <section class="card"><h2>With a date</h2>{@render list(only(all.data.dated), "Nothing has a date yet.")}</section>
-  <section class="card"><h2>Announced, no date yet</h2>{@render list(only(all.data.undated), "Nothing else is announced.")}</section>
-{:else}<section class="card"><h2>With a date</h2><div class="bone" style="height: 520px"></div></section>{/if}
+  {@const undated = only(all.data.undated)}
+  {@const said = undated.filter((r) => r.what)}
+  {@const rest = undated.filter((r) => !r.what)}
+  {#if undated.length}
+    <section class="card"><h2>No date yet</h2>
+      {#if said.length}{@render list(said, "")}{/if}
+      {#if rest.length}<Fold label="{rest.length} announced">{@render list(rest, "")}</Fold>{/if}
+    </section>
+  {/if}
+{/if}
+{#if all.failed || !all.data}<section class="card"><Wait panel={all} height={520} /></section>{/if}
 
 <style>.tools { margin-bottom: 14px; }</style>

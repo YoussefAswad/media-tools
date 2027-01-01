@@ -1,21 +1,23 @@
 <script>
+  import { untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { act, keep, Panel, read, say } from "../lib/api.svelte.js";
+  import { act, choose, keep, Panel, read, say } from "../lib/api.svelte.js";
   import Bar from "../lib/Bar.svelte";
   import Days from "../lib/Days.svelte";
   import Fold from "../lib/Fold.svelte";
   import Head from "../lib/Head.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
-  import { open } from "../lib/sheet.svelte.js";
+  import { found, open } from "../lib/sheet.svelte.js";
   import { exact, ms, plural, size } from "../lib/util.js";
+  import Wait from "../lib/Wait.svelte";
 
-  let { on } = $props();
+  let { on, aim = null } = $props();
   const about = new Panel("/downloads", 600);
   const house = new Panel("/ui/history-use", 60);
   const list = new Panel("/ui/ledger", 60);
-  let want = $state({ range: "", start: "", end: "", units: "", q: "", type: "", source: "" });
+  let want = $state({ range: "", start: "", end: "", q: "", type: "", source: "" });
   let later = $state.raw([]);
   let page = $state(1);
   $effect(() => keep([about, house, list], on));
@@ -23,9 +25,10 @@
     const p = new URLSearchParams(Object.entries({ ...Object.fromEntries(names.map((n) => [n, want[n].trim()])), ...extra }).filter(([, v]) => v));
     return p.size ? `${path}?${p}` : path;
   };
-  const DAYS = ["range", "start", "end", "units"], ALL = [...DAYS, "q", "type", "source"];
+  const DAYS = ["range", "start", "end"], ALL = [...DAYS, "q", "type", "source"];
   const ledger = (extra) => ask("/ui/ledger", ALL, extra);
   function narrow() { later = []; page = 1; house.ask(ask("/ui/history-use", DAYS)); list.ask(ledger()); }
+  $effect(() => { const words = found(aim); if (words != null) untrack(() => { want.q = words; want.range = "all"; narrow(); }); });
   let typing;
   const search = () => { clearTimeout(typing); typing = setTimeout(narrow, 220); };
   async function further() {
@@ -87,7 +90,6 @@
   <div class="filters">
     <Segments label="Dates" value={want.start || want.end ? "-" : want.range || (about.data.has_period ? "period" : "30d")} onpick={(r) => { want.range = r; want.start = want.end = ""; narrow(); }}
       options={[...(about.data.has_period ? [["period", "This period"]] : []), ["30d", "30 days"], ["1y", "Year"], ["all", "All"]]} />
-    <Segments label="Units" value={want.units || (about.data.default_iec ? "iec" : "si")} onpick={(u) => { want.units = u; narrow(); }} options={[["si", "GB"], ["iec", "GiB"]]} />
   </div>
 {/if}
 <div class="dates"><Fold label="Pick dates"><div class="pair"><label>From<input class="out" type="date" bind:value={want.start} onchange={narrow} /></label><label>To<input class="out" type="date" bind:value={want.end} onchange={narrow} /></label></div></Fold></div>
@@ -107,7 +109,7 @@
             <p class="muted">{[`${size(r.rx, h.iec)} down, ${size(r.tx, h.iec)} up`, r.kind, r.addresses > 1 && `Seen under ${r.addresses} addresses`, r.rate && `Using ${size(r.rate, h.iec)}/s now`].filter(Boolean).join(". ")}</p></div>{/each}
         </Fold>
       {/if}
-    {:else}<div class="bone" style="height: 300px"></div>{/if}
+    {/if}<Wait panel={house} height={300} />
   </section>
 
   <section class="card">
@@ -121,11 +123,11 @@
       {#each rows as r (r.id)}
         <div animate:flip={{ duration: ms(300) }} in:fade={{ duration: ms(200) }}>
           <Row title={r.name} side={size(r.total, iec)} text="{r.when}. {word(r.kind)}{r.manual ? ', added by hand' : r.edited ? ', edited' : ''}" onopen={() => details(r)} />
-          <div class="for"><span class="muted">{r.notes}</span><select class="small" aria-label="Who {r.name} was for" value={r.target ?? ""} onchange={(e) => post(`/quota/attribute/${r.id}`, { device: r.device, quota: e.target.value }, "Saved")}><option value="">{r.default} (default)</option>{#each d.targets as t (t.key)}<option value={t.key}>{t.name}</option>{/each}</select></div>
+          <div class="for"><span class="muted">{r.notes}</span><select class="small" aria-label="Who {r.name} was for" value={r.target ?? ""} onchange={(e) => choose(e, r.target, (quota) => post(`/quota/attribute/${r.id}`, { device: r.device, quota }, "Saved"))}><option value="">{r.default} (default)</option>{#each d.targets as t (t.key)}<option value={t.key}>{t.name}</option>{/each}</select></div>
         </div>
       {/each}
       {#if page < d.pager.pages}<button class="btn plain wide" onclick={further}>Show more ({rows.length} of {d.pager.total})</button>{/if}
-    {:else}<div class="bone" style="height: 600px"></div>{/if}
+    {/if}<Wait panel={list} height={600} />
   </section>
 </div>
 

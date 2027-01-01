@@ -5,9 +5,10 @@
   import Bar from "../lib/Bar.svelte";
   import Icon from "../lib/Icon.svelte";
   import Row from "../lib/Row.svelte";
-  import { open } from "../lib/sheet.svelte.js";
+  import { finding, open } from "../lib/sheet.svelte.js";
   import { arrive, ms, size } from "../lib/util.js";
   import Worker from "../lib/Worker.svelte";
+  import Wait from "../lib/Wait.svelte";
 
   let { on, apps, changed } = $props();
   const worker = new Panel("/ui/ov-state", 4);
@@ -26,10 +27,12 @@
   const retry = async (id) => { if (await act(`/jobs/${id}/retry`)) { attention.load(); working.load(); } };
   const first = $derived(coming.data?.rows[0]);
   const v = $derived(internet.data?.v);
+  const wrong = $derived(server.data?.rows.filter((r) => r.tone !== "ok") ?? []);
+  const fullest = $derived(server.data?.rows.reduce((most, r) => (r.pct > (most?.pct ?? -1) ? r : most), null));
   let banner = $state();
 </script>
 
-<Worker panel={worker} title="Overview"><a class="btn plain round" href="/config" aria-label="Settings"><Icon name="settings" /></a></Worker>
+<Worker panel={worker} title="Overview" quiet><a class="btn plain round" href="/config" aria-label="Settings"><Icon name="settings" /></a></Worker>
 
 {#if attention.data?.items.length}
   <section class="card alert" transition:slide={{ duration: ms(300) }}>
@@ -46,7 +49,7 @@
 
 <div class="cols">
   <div>
-    <section class="card">
+    <section class="card" style:order="1">
       <div class="head2"><h2>Working on now</h2><a class="link" href="/jobs">All</a></div>
       {#if working.data}
         {#each working.data.running as j (j.id)}
@@ -57,14 +60,14 @@
           </div>
         {:else}<p class="muted">{working.data.paused ? "Processing is paused." : working.data.waiting.length ? "Nothing running right now." : "Nothing to do. New downloads start here on their own."}</p>{/each}
         {#if working.data.waiting.length}<p class="muted">Next: {working.data.waiting.join(", then ")}{working.data.more > 0 ? `, and ${working.data.more} more` : ""}</p>{/if}
-      {:else}<div class="bone" style="height: 46px"></div>{/if}
+      {/if}<Wait panel={working} height={46} />
       {#each downloading.data?.running ?? [] as d (d.hash)}
         <div class="down" transition:slide={{ duration: ms(300) }}><div class="line"><strong>{d.title}</strong><span class="muted">{Math.round(d.pct)}%</span></div><Bar pct={d.pct} label={d.title} thin /></div>
       {/each}
       {#if downloading.data && !downloading.data.running.length}<p class="muted">Nothing is downloading{downloading.data.paused ? `, ${downloading.data.paused} paused` : ""}.</p>{/if}
     </section>
 
-    <section class="card">
+    <section class="card" style:order="4">
       <div class="head2"><h2>Coming up</h2><a class="link" href="/upcoming">All</a></div>
       {#if coming.data}
         {#if coming.data.silence}<p class="bad">{coming.data.silence}</p>{/if}
@@ -75,30 +78,48 @@
             <div in:fly|global={arrive(i)}><Row picture={r.picture} title={r.title} side={r.away} text={r.when} big onopen={(img) => title(r, img)} /></div>
           {/each}
         {:else if !coming.data.silence}<p class="muted">Nothing has a date yet.</p>{/if}
-      {:else}<div class="bone" style="height: 320px"></div>{/if}
+      {/if}<Wait panel={coming} height={320} />
     </section>
 
-    <section class="card">
+    <section class="card" style:order="7">
       <div class="head2"><h2>Recently processed</h2><a class="link" href="/jobs">All</a></div>
       {#if recent.data}
         {#each recent.data.rows as r, i (r.id ?? r.label)}
           <div animate:flip={{ duration: ms(380) }} in:fly|global={arrive(i)} out:fade={{ duration: ms(160) }}>
-            <Row picture={r.picture} title={r.label} side={r.when} text={r.text} bad={r.failed} onopen={r.id ? (img) => job(r, img) : null} /></div>
+            <Row picture={r.picture} title={r.label} side={r.when} text={r.text} bad={r.failed} href={r.many ? finding("/jobs", r.label) : null} onopen={r.id && !r.many ? (img) => job(r, img) : null} /></div>
         {:else}<p class="muted">Nothing processed yet.</p>{/each}
-      {:else}<div class="bone" style="height: 480px"></div>{/if}
+      {/if}<Wait panel={recent} height={220} />
     </section>
   </div>
   <div>
     {#if watching.data?.rows.length}
-      <section class="card" transition:slide={{ duration: ms(300) }}>
+      <section class="card" style:order="2" transition:slide={{ duration: ms(300) }}>
         <h2>Watching now</h2>
         {#each watching.data.rows as r (r.w.who + r.w.device + r.w.title)}
           <Row picture={r.w.picture} title={r.w.title} side={r.w.paused ? "Paused" : r.w.left_s ? `${r.left} left` : ""} text={[r.w.who, r.w.device].filter(Boolean).join(" on ")} big><Bar pct={r.w.pct} label={r.w.title} thin /></Row>
         {/each}
       </section>
     {/if}
+    <section class="card" style:order="3">
+      <div class="head2"><h2>Internet</h2><a class="link" href="/internet">All</a></div>
+      {#if v}
+        {#if v.limit}
+          <p class="big" class:bad={v.left < 0}>{size(v.left, internet.data.iec)} <small>{v.left >= 0 ? "left" : "over the plan"}</small></p>
+          <Bar pct={v.pct} tone={v.tone === "ok" ? "" : v.tone} label="Plan used" />
+          <p class="muted">{size(v.used, internet.data.iec)} of {size(v.limit, internet.data.iec)} used{v.days_left != null ? `. At this rate it lasts ${v.days_left < 1 ? "less than a day" : Math.round(v.days_left) === 1 ? "about 1 day" : `about ${Math.round(v.days_left)} days`}` : ""}.</p>
+        {:else}<p class="big">{size(v.used, internet.data.iec)} <small>used</small></p>{/if}
+      {/if}<Wait panel={internet} height={260} />
+    </section>
+    <section class="card" style:order="5">
+      <div class="head2"><h2>Server</h2><a class="link" href="/monitoring">All</a></div>
+      {#if server.data}
+        {#if !wrong.length}<p><i class="dot ok"></i>Everything is fine</p>
+        {:else}<dl>{#each wrong as r (r.name)}<div><dt>{r.name}</dt><dd><i class="dot {r.tone}"></i>{r.text}</dd></div>{/each}</dl>{/if}
+        {#if fullest}<p class="muted">Fullest disk: {fullest.name}, {fullest.text}</p>{/if}
+      {/if}<Wait panel={server} height={200} />
+    </section>
     {#if apps.data?.rows.length}
-      <section class="card">
+      <section class="card" style:order="6">
         <h2>Apps</h2>
         <div class="apps">
           {#each apps.data.rows as a (a.name)}
@@ -107,30 +128,13 @@
         </div>
       </section>
     {/if}
-    <section class="card">
-      <div class="head2"><h2>Internet</h2><a class="link" href="/internet">All</a></div>
-      {#if v}
-        {#if v.limit}
-          <p class="big" class:bad={v.left < 0}>{size(v.left, internet.data.iec)} <small>{v.left >= 0 ? "left" : "over the plan"}</small></p>
-          <Bar pct={v.pct} tone={v.tone === "ok" ? "" : v.tone} label="Plan used" />
-          <p class="muted">{size(v.used, internet.data.iec)} of {size(v.limit, internet.data.iec)} used{v.since ? ` since ${v.since}` : ""}</p>
-        {:else}<p class="big">{size(v.used, internet.data.iec)} <small>used</small></p>{/if}
-        {#each internet.data.rows as r (r.label)}
-          <div class="who"><div class="line"><strong>{r.label}</strong><span class="muted">{size(r.used, internet.data.iec)}{r.allocation ? ` of ${size(r.allocation, internet.data.iec)}` : ""}</span></div><Bar pct={r.width} tone={r.tone || "neutral"} label={r.label} thin /></div>
-        {/each}
-      {:else}<div class="bone" style="height: 260px"></div>{/if}
-    </section>
-    <section class="card">
-      <div class="head2"><h2>Server</h2><a class="link" href="/monitoring">All</a></div>
-      {#if server.data}<dl>{#each server.data.rows as r (r.name)}<div><dt>{r.name}</dt><dd><i class="dot {r.tone}"></i>{r.text}</dd></div>{/each}</dl>
-      {:else}<div class="bone" style="height: 200px"></div>{/if}
-    </section>
   </div>
 </div>
 
 <style>
   .cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 12px; align-items: start; }
-  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  /* on a phone the two columns become one, in the order of what is looked at most */
+  @media (max-width: 860px) { .cols { display: flex; flex-direction: column; align-items: stretch; gap: 0; } .cols > div { display: contents; } }
   .item + .item { margin-top: 16px; }
   .item p { margin: 2px 0 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -148,6 +152,4 @@
   .apps .dot { position: absolute; top: -2px; left: calc(50% + 17px); width: 12px; height: 12px; margin: 0; border: 2px solid var(--card); }
   .big { font-size: 28px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .big small { font-size: 15px; font-weight: 500; }
-  .who { margin-top: 10px; font-size: 14px; }
-  .who strong { font-weight: 500; }
 </style>

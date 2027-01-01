@@ -1,13 +1,13 @@
 // What lies on top of the tabs: a page that slid in from the side, and the sheet that comes up
 // from the bottom. Each is a step in the browser's history, so the phone's back button undoes it.
-export const PAGES = { upcoming: "/upcoming", settings: "/config", downloads: "/downloads" };
+export const PAGES = { upcoming: "/upcoming", settings: "/config", downloads: "/downloads", plan: "/plan" };
 
 const asked = Object.keys(PAGES).find((id) => PAGES[id] === location.pathname);
 // a reload with the sheet open starts without it
 if (history.state?.sheet) history.replaceState({ ...history.state, sheet: false }, "");
 // opened by its address: a tab lies under it, so there is somewhere to go back to
 if (asked && !history.state?.page) {
-  const tab = asked === "downloads" ? "/internet" : "/";
+  const tab = ["downloads", "plan"].includes(asked) ? "/internet" : "/";
   history.replaceState(null, "", tab);
   history.pushState({ page: asked, depth: 1, tab }, "", PAGES[asked]);
 }
@@ -16,6 +16,10 @@ const fromHistory = () => (history.state?.page ? { id: history.state.page, depth
 let sheet = $state.raw(null);
 let page = $state.raw(fromHistory());
 let onward = true;
+
+/** The address of a page with its search filled in. Pages get it as `aim`. */
+export const finding = (path, q) => `${path}#find=${encodeURIComponent(q)}`;
+export const found = (aim) => (aim?.at.startsWith("find=") ? decodeURIComponent(aim.at.slice(5)) : null);
 
 export const shown = () => sheet;
 export const visited = () => page;

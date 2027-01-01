@@ -22,6 +22,7 @@ from orchestrator.util import human_bytes
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import viewer_zone, when_label
 from orchestrator.web.outcomes import LANGUAGES, did, would_do
+from orchestrator.web.plan import iec_of
 from orchestrator.web.presenters import pager, running_row
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
@@ -87,9 +88,9 @@ def ui_library(
     matching = services.library.actionable_totals(
         q=q, app=app, status=status, reason=reason, root=root
     )
-    tz = viewer_zone(request)
+    tz, iec = viewer_zone(request), iec_of(request)
     return partial(request, "_library.html", {
-        "rows": [_file_row(r, tz) for r in rows],
+        "rows": [_file_row(r, tz, iec) for r in rows],
         "indexed": services.library.counts()["total"] > 0,
         "pager": pager(page, size, total),
         "max_enqueue": services.config.library.max_enqueue,
@@ -97,7 +98,7 @@ def ui_library(
     })
 
 
-def _file_row(r: LibraryRow, tz: ZoneInfo) -> dict:
+def _file_row(r: LibraryRow, tz: ZoneInfo, iec: bool) -> dict:
     text = {
         ERROR: f"Could not be read: {r.error}",
         NEEDS: would_do(r.summary or ""),
@@ -106,8 +107,8 @@ def _file_row(r: LibraryRow, tz: ZoneInfo) -> dict:
         DONE: did(r.summary or "") or "Done",
     }.get(r.status, "Nothing to change")
     return {
-        "path": r.path, "name": r.name, "status": r.status, "text": text,
-        "size": r.size_bytes, "change": _change(r.delta_bytes, r.delta_known) if r.needs_work else "",
+        "path": r.path, "app": r.app, "name": r.name, "status": r.status, "text": text,
+        "size": r.size_bytes, "change": _change(r.delta_bytes, r.delta_known, iec) if r.needs_work else "",
         "delta": r.delta_bytes, "known": r.delta_known,
         "language": LANGUAGES.get(r.original_lang or "", r.original_lang or ""),
         "checked": when_label(r.scanned_at, tz),
@@ -115,12 +116,12 @@ def _file_row(r: LibraryRow, tz: ZoneInfo) -> dict:
     }
 
 
-def _change(delta: int, known: bool | int) -> str:
+def _change(delta: int, known: bool | int, iec: bool) -> str:
     """How much a file would shrink or grow. Where some tracks do not say how big they are the
     figure is a floor, and says so."""
     if not delta:
         return "" if known else "size change unknown"
-    size = human_bytes(abs(delta))
+    size = human_bytes(abs(delta), iec=iec)
     return f"{'saves' if delta < 0 else 'adds'} {size}{'' if known else ' or more'}"
 
 
@@ -133,7 +134,7 @@ def ui_library_summary(request: Request) -> HTMLResponse:
     # means the page that starts a scan is also the page that shows it.
     return partial(request, "_library_summary.html", {
         "c": c,
-        "change": _change(c["delta"], not c["delta_unknown"]),
+        "change": _change(c["delta"], not c["delta_unknown"], iec_of(request)),
         "running": [running_row(scan)] if scan and scan.status == PROCESSING else [],
         "scan_waiting": scan is not None and scan.status != PROCESSING,
         "last_scan": when_label(c["last_scan"], viewer_zone(request)) if c["last_scan"] else None,

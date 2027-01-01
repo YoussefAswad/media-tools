@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { fade, fly } from "svelte/transition";
   import { act, keep, Panel, read, say } from "../lib/api.svelte.js";
@@ -6,10 +7,11 @@
   import Head from "../lib/Head.svelte";
   import Row from "../lib/Row.svelte";
   import Segments from "../lib/Segments.svelte";
-  import { open } from "../lib/sheet.svelte.js";
+  import { found, open } from "../lib/sheet.svelte.js";
   import { ms, plural, size } from "../lib/util.js";
+  import Wait from "../lib/Wait.svelte";
 
-  let { on } = $props();
+  let { on, aim = null } = $props();
   const about = new Panel("/library", 600);
   const sum = new Panel("/ui/library-summary", 5);
   let want = $state({ q: "", app: "", status: "needs", reason: "", sort: "impact" });
@@ -35,6 +37,7 @@
   // never move the list under someone who is picking from it
   list.hold = () => picked.size > 0 || page > 1;
   $effect(() => keep([about, sum, list], on));
+  $effect(() => { const words = found(aim); if (words != null) untrack(() => { want.q = words; want.status = ""; narrow(); }); });
   let typing;
   const search = () => { clearTimeout(typing); typing = setTimeout(narrow, 220); };
   function narrow() { later = []; page = 1; list.ask(ask()); }
@@ -66,12 +69,15 @@
     const m = list.data.matching, cap = list.data.max_enqueue, chosen = [...picked.values()];
     const n = all ? m.count : picked.size;
     const delta = all ? m.delta : chosen.reduce((sum, v) => sum + v.delta, 0);
+    const unseen = all ? 0 : [...picked.keys()].filter((p) => !rows.some((r) => r.path === p)).length;
     const unknown = all ? m.unknown : chosen.filter((v) => !v.known).length;
     open("confirm", {
-      title: `Clean up ${all ? "all " : ""}${plural(n, "file")}?`, yes: "Clean up",
+      title: `Clean up ${all ? "all " : ""}${plural(n, "file")}?`, yes: "Clean up", danger: true,
       lines: [
         cap && n > cap && `Only the first ${cap} go in one time.`,
-        delta ? `It ${delta < 0 ? "saves" : "adds"} about ${size(delta)}${unknown ? ", or more: " + unknown + " of them are only partly counted" : ""}.` : unknown && `The size change is not known for ${unknown} of them.`,
+        delta ? `It ${delta < 0 ? "saves" : "adds"} about ${size(delta, sum.data?.iec)}${unknown ? ", or more: " + unknown + " of them are only partly counted" : ""}.` : unknown && `The size change is not known for ${unknown} of them.`,
+        unseen && `${unseen} of them ${unseen === 1 ? "is" : "are"} not in the list on the screen.`,
+        "Removed audio and subtitles cannot be brought back.",
         "Each file is rewritten in place. This can take hours, and new downloads wait their turn.",
       ],
       run: async () => {
@@ -84,9 +90,14 @@
       },
     });
   }
+  const again = (r) => open("confirm", {
+    title: `Process ${r.name} again?`, yes: "Process", text: "It is checked as if it were new. It is only rewritten if something in it should go, and removed audio and subtitles cannot be brought back.",
+    run: async () => { if (await act("/rerun", { app_name: r.app, path: r.path })) say("In the queue. Activity shows how it goes."); },
+  });
   const details = (r) => open("facts", {
+    press: r.status !== "queued" && ["Process again", () => again(r)],
     title: r.name, text: r.text, path: r.path,
-    facts: [["Size", size(r.size) + (r.change ? `, ${r.change}` : "")], ["Original language", r.language], ["Cleaned up", r.done], ["Last checked", r.checked]].filter(([, v]) => v),
+    facts: [["Size", size(r.size, list.data.iec) + (r.change ? `, ${r.change}` : "")], ["Original language", r.language], ["Cleaned up", r.done], ["Last checked", r.checked]].filter(([, v]) => v),
   });
 </script>
 
@@ -108,7 +119,7 @@
     {:else}<h2>All {c.total} files are fine</h2><p class="muted">Nothing in the library needs cleaning up.</p>{/if}
     {#if c.errors}<p class="bad">{c.errors} could not be read. Choose "Could not be read" below to see them.</p>{/if}
     {#if sum.data.last_scan}<p class="muted">Last checked {sum.data.last_scan}{sum.data.scan_waiting ? ". The next scan is waiting its turn" : ""}.</p>{/if}
-  {:else}<div class="bone" style="height: 190px"></div>{/if}
+  {/if}<Wait panel={sum} height={190} />
   {#if about.data}
     {#if about.data.roots.length}<div class="btns"><button class="btn plain" onclick={scan}>Scan the library</button></div>
     {:else}<p class="bad">{about.data.enabled ? "No folders to scan. Add them under library.roots in Settings." : "The library is switched off. Set library.enabled to true in Settings."}</p>{/if}
@@ -139,7 +150,7 @@
         </Row></div>
     {:else}<p class="muted">{list.data.indexed ? "No files match. Choose Everything to see the whole library." : "Nothing here until the first scan."}</p>{/each}
     {#if page < list.data.pager.pages}<button class="btn plain wide" onclick={further}>Show more ({rows.length} of {list.data.pager.total})</button>{/if}
-  {:else}<div class="bone" style="height: 600px"></div>{/if}
+  {/if}<Wait panel={list} height={600} />
 </section>
 
 {#if picked.size}

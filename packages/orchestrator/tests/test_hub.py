@@ -76,6 +76,13 @@ class Qbit:
         self.calls.append(("stop", h))
         return self.ok
 
+    def speed(self):
+        return {"slow": True, "down": 2_000_000, "up": 100_000, "until": "08:00"} if self.ok else None
+
+    def set_slow(self, slow):
+        self.calls.append(("slow", slow))
+        return self.ok
+
 
 class DummyWorker:
     def __init__(self, *a, **k) -> None: ...
@@ -402,3 +409,25 @@ def test_forms_that_act_in_place_answer_with_the_page_they_were_on(client) -> No
         r = client.post("/worker/pause", headers={"referer": f"http://testserver{path}"}, follow_redirects=False)
         assert r.headers["location"] == path
     assert "actions.js" in client.get("/").text and 'id="note"' in client.get("/").text
+
+
+def test_the_speed_says_its_limit_and_when_it_changes(client) -> None:
+    assert client.get("/ui/speed").json() == {
+        "enabled": True, "slow": True, "text": "Up to 2 MB/s down and 100 KB/s up. Full again from 08:00."}
+    client.post("/speed", data={"slow": "0"})
+    assert client.services.qbit.calls == [("slow", False)]
+    client.services.qbit = Qbit(ok=False)
+    assert client.get("/ui/speed").json()["text"] == "qBittorrent is not answering."
+    assert client.post("/speed", data={"slow": "1"}).status_code == 502
+
+
+def test_pausing_all_leaves_out_what_is_not_running(client) -> None:
+    client.arrs["radarr"].rows.append(_film(id=6, downloadId="D" * 40, movieId=10))
+    assert client.post("/queue/stop-all").status_code == 303
+    (what, hashes), = client.services.qbit.calls
+    assert what == "stop" and {h.upper() for h in hashes.split("|")} == {FILM, "D" * 40}
+
+
+def test_pausing_all_with_nothing_running_asks_nothing(client) -> None:
+    client.arrs["radarr"].rows.clear()
+    assert client.post("/queue/stop-all").status_code == 303 and not client.services.qbit.calls

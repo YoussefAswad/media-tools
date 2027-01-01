@@ -26,12 +26,12 @@ from orchestrator.web.localtime import day_label, local, to_utc, viewer_zone, zo
 from orchestrator.web.plan import (
     PLAN_UNITS,
     daily,
+    iec_of,
     limit_parts,
     owner_name,
     parse_limit,
     people_options,
     people_rows,
-    plan_iec,
     plan_view,
     target_key,
     target_options,
@@ -46,12 +46,13 @@ _RECENT_DOWNLOADS = 6
 
 
 @router.get("/internet", response_class=HTMLResponse)
+@router.get("/plan", response_class=HTMLResponse)  # people and renewals: in the app a page of their own
 def internet_page(request: Request, error: str | None = None) -> HTMLResponse:
     services = services_of(request)
     return page(request, "internet.html", {
         "wan_on": services.source_enabled("wan"),
         "has_previous": services.quota_periods.previous() is not None,
-        "default_iec": plan_iec(services, None),
+        "default_iec": iec_of(request),
         "error": FORM_ERRORS.get(error or ""),
     })
 
@@ -72,7 +73,7 @@ def ui_net_total(
     number, unit = limit_parts(view["limit"])
     return partial(request, "_net_total.html", {
         "v": view, "chart": daily(services, win, view["limit"]),
-        "limit": number, "limit_unit": unit, "iec": plan_iec(services, units),
+        "limit": number, "limit_unit": unit, "iec": iec_of(request, units),
     })
 
 
@@ -95,7 +96,7 @@ def ui_net_people(
         "sums": {"ok": result.reconciles, "attributed": result.attributed, "household": result.household},
         "unknown": result.unknown_targets,
         "first_day": day_label(_dt.date.fromisoformat(first)) if first else None,
-        "iec": plan_iec(services, units),
+        "iec": iec_of(request, units),
     })
 
 
@@ -124,7 +125,7 @@ def ui_net_downloads(
         "targets": target_options(cfg),
         "count": len(rows),
         "total": sum(r.total_bytes for r in rows),
-        "iec": plan_iec(services, units),
+        "iec": iec_of(request, units),
     })
 
 

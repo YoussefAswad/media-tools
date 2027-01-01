@@ -14,12 +14,13 @@
   import Internet from "./pages/Internet.svelte";
   import Library from "./pages/Library.svelte";
   import Overview from "./pages/Overview.svelte";
+  import Plan from "./pages/Plan.svelte";
   import Settings from "./pages/Settings.svelte";
   import System from "./pages/System.svelte";
   import Upcoming from "./pages/Upcoming.svelte";
 
   const TABS = [["overview", "Overview", Overview, "/"], ["activity", "Activity", Activity, "/jobs"], ["library", "Library", Library, "/library"], ["internet", "Internet", Internet, "/internet"], ["system", "System", System, "/monitoring"]];
-  const OVER = { upcoming: Upcoming, settings: Settings, downloads: Downloads };
+  const OVER = { upcoming: Upcoming, settings: Settings, downloads: Downloads, plan: Plan };
   const apps = new Panel("/ui/ov-apps", 60);
   let row = $state();
   const jobIn = (path) => path.match(/^\/jobs\/([^/]+)$/)?.[1];
@@ -97,7 +98,10 @@
     const { pathname, hash } = new URL(a.href);
     const id = Object.keys(PAGES).find((p) => PAGES[p] === pathname);
     const job = jobIn(pathname), tab = TABS.findIndex((t) => t[3] === pathname);
-    if (id) visit(id);
+    if (id) {
+      aim = hash ? { page: id, at: hash.slice(1) } : null;
+      visit(id);
+    }
     else if (job) open("job", { id: job });
     else if (tab >= 0) {
       if (hash) aim = { tab, at: hash.slice(1) };
@@ -121,7 +125,7 @@
 {#each stack as p (p.id)}
   {@const Page = OVER[p.id]}
   <section class="page over" in:come out:part style:z-index={p.depth} inert={!!now || p !== over}>
-    <main><Page on={p === over} /></main>
+    <main><Page on={p === over} aim={aim?.page === p.id ? aim : null} /></main>
   </section>
 {/each}
 

@@ -18,6 +18,7 @@ from jinja2 import pass_context
 
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
+from orchestrator.web.plan import iec_of
 from orchestrator.web.session import login_enabled, signed_in
 
 _HERE = Path(__file__).parent
@@ -78,7 +79,8 @@ def partial(
     so the boilerplate is worth exactly one function. The app asks for JSON and gets what
     the template would have been given: one route, two ways to draw it."""
     if wants_data(request):
-        return JSONResponse(jsonable_encoder(ctx or {}), status_code=status_code, headers={"Cache-Control": "no-store"})
+        ctx = {"iec": iec_of(request), **(ctx or {})}  # every size on a page in the same unit
+        return JSONResponse(jsonable_encoder(ctx), status_code=status_code, headers={"Cache-Control": "no-store"})
     return TEMPLATES.TemplateResponse(request, name, ctx or {}, status_code=status_code)
 
 

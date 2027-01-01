@@ -12,6 +12,7 @@ from orchestrator.monitor.wan import paused_until
 from orchestrator.util import human_bytes, human_uptime, humanize_days
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
 from orchestrator.web.localtime import day_label, local, viewer_zone, when_label
+from orchestrator.web.plan import iec_of
 from orchestrator.web.presenters import (
     DISK_TONE,
     EVENT_TONE,
@@ -72,7 +73,7 @@ def ui_mon_events(request: Request) -> HTMLResponse:
 def ui_mon_system(request: Request) -> HTMLResponse:
     services = services_of(request)
     mon, snap = services.config.monitoring, services.snapshot("system")
-    s, rows = snap.data, []
+    s, rows, iec = snap.data, [], iec_of(request)
     if s is not None:
         rows.append({"name": "Processor", "text": f"{s.cpu_load:.0f}% busy"})
         if s.cpu_temp is not None:
@@ -80,9 +81,9 @@ def ui_mon_system(request: Request) -> HTMLResponse:
                          "tone": rule_tone(s.cpu_temp, mon.cpu_temp_alert)})
         rows += [
             {"name": "Memory", "tone": rule_tone(s.mem_pct, mon.mem_alert),
-             "text": f"{human_bytes(s.mem_used)} of {human_bytes(s.mem_total)}, {s.mem_pct:.0f}%"},
-            {"name": "Network", "text": f"{human_bytes(s.net_down)}/s in, "
-                                        f"{human_bytes(s.net_up)}/s out"},
+             "text": f"{human_bytes(s.mem_used, iec=iec)} of {human_bytes(s.mem_total, iec=iec)}, {s.mem_pct:.0f}%"},
+            {"name": "Network", "text": f"{human_bytes(s.net_down, iec=iec)}/s in, "
+                                        f"{human_bytes(s.net_up, iec=iec)}/s out"},
             {"name": "Running for", "text": human_uptime(s.uptime_s) or "Not known"},
         ]
     return partial(request, "_mon_system.html", {

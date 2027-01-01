@@ -68,16 +68,33 @@ export async function act(url, form) {
   if (r.type === "opaqueredirect" || r.ok) return true;
   const text = await r.text();
   let why;
-  if (r.headers.get("content-type")?.includes("json")) why = JSON.parse(text).detail;
+  if (r.headers.get("content-type")?.includes("json")) { const d = JSON.parse(text); why = d.detail ?? d.text; }
   else why = new DOMParser().parseFromString(text, "text/html").querySelector(".card.alert p")?.textContent.trim();
   say(typeof why === "string" && why ? why : "That did not work.", true);
   return false;
+}
+
+/** For a list of choices that is saved at once: what was there comes back when it was not taken. */
+export async function choose(e, was, run) {
+  const box = e.target;
+  box.disabled = true;
+  const ok = await run(box.value);
+  box.disabled = false;
+  if (!ok) box.value = was ?? "";
+}
+
+/** GB or GiB, for every size in the app. A cookie, because the server writes some of them itself. */
+export function useUnits(iec) {
+  document.cookie = `units=${iec ? "iec" : "si"}; path=/; max-age=31536000; samesite=lax`;
+  memory.clear();
+  return Promise.all([...live].map((again) => again()));
 }
 
 /** One panel's data. Shows what was last known at once, then asks. */
 export class Panel {
   data = $state.raw(null);
   failed = $state(false);
+  at = $state(""); // when it was last read, as a clock shows it
   #text = "";
   #seq = 0;
 
@@ -98,6 +115,7 @@ export class Panel {
       const text = await read(url);
       if (seq !== this.#seq) return; // a later question has been asked
       this.failed = false;
+      this.at = new Date().toTimeString().slice(0, 5);
       if (text === this.#text) return;
       this.#text = text;
       memory.set(url, text);

@@ -4,10 +4,11 @@
 
 <script>
   import { onMount } from "svelte";
-  import { act, forget, keep, Panel, read, say, send, unsaved, whenPulled } from "../lib/api.svelte.js";
+  import { act, forget, keep, Panel, read, say, send, unsaved, useUnits, whenPulled } from "../lib/api.svelte.js";
   import Colours from "../lib/Colours.svelte";
   import Fold from "../lib/Fold.svelte";
   import Head from "../lib/Head.svelte";
+  import Segments from "../lib/Segments.svelte";
   import { yaml } from "../lib/yaml.js";
 
   let { on } = $props();
@@ -16,6 +17,7 @@
   let saved = $state("");
   let error = $state("");
   let login = $state(false);
+  let units = $state("");
   let ready = $state(false);
   let trouble = $state(false);
   let busy = $state(false);
@@ -28,6 +30,7 @@
       saved = d.raw;
       text = draft ?? d.raw;
       login = d.login;
+      units = d.iec ? "iec" : "si";
       ready = true;
       trouble = false;
     } catch { trouble = !ready; }
@@ -65,6 +68,8 @@
 <Head title="Settings" text="People and limits are under Internet" back />
 
 <section class="card"><h2>Colours</h2><Colours /></section>
+<section class="card"><div class="head2"><h2>Sizes</h2>{#if ready}<Segments label="Sizes" bind:value={units} onpick={(u) => useUnits(u === "iec")} options={[["si", "GB"], ["iec", "GiB"]]} />{/if}</div>
+  <p class="muted">Used everywhere in the app, on this device. 1 GiB is about 7% more than 1 GB.</p></section>
 {#if error}<section class="card alert" role="alert"><h2>Not saved</h2><p>There is a mistake in the file, so the old settings are still in use.</p><pre class="why">{error}</pre></section>{/if}
 <section class="card">
   <h2>Settings file</h2>

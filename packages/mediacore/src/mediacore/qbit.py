@@ -114,22 +114,44 @@ class QbitClient:
     def _switch(self, infohash: str, action: str, old_name: str) -> bool:
         """qBittorrent 5 renamed pause and resume to stop and start."""
         for name in (action, old_name):
-            for _ in (1, 2):
-                if not self._authed and not self.login():
-                    return False
-                try:
-                    r = self.session.post(
-                        f"{self.base_url}/api/v2/torrents/{name}",
-                        data={"hashes": infohash.lower()}, timeout=self.timeout,
-                    )
-                except requests.RequestException as exc:
-                    log.warning("qbit %s error: %s", name, exc)
-                    return False
-                if r.status_code != 403:
-                    break
-                self._authed = False  # session expired; sign in again once
-            if r.status_code != 404:
+            r = self._post(f"/api/v2/torrents/{name}", {"hashes": infohash.lower()})
+            if r is None or r.status_code != 404:
                 break
+        return r is not None and r.ok
+
+    def _post(self, path: str, data: dict[str, str]) -> requests.Response | None:
+        for _ in (1, 2):
+            if not self._authed and not self.login():
+                return None
+            try:
+                r = self.session.post(f"{self.base_url}{path}", data=data, timeout=self.timeout)
+            except requests.RequestException as exc:
+                log.warning("qbit POST %s error: %s", path, exc)
+                return None
+            if r.status_code != 403:
+                break
+            self._authed = False  # session expired; sign in again once
         if not r.ok:
-            log.warning("qbit %s -> %s", name, r.status_code)
-        return r.ok
+            log.warning("qbit POST %s -> %s", path, r.status_code)
+        return r
+
+    def speed(self) -> dict[str, Any] | None:
+        """Which of its two speeds is in use, the limits of that one in bytes a second (0 is none),
+        and when the other one takes over. ``until`` is None when nothing changes it by itself."""
+        mode, prefs = self._get("/api/v2/transfer/speedLimitsMode", {}), self._get("/api/v2/app/preferences", {})
+        if not isinstance(prefs, dict) or mode is None:
+            return None
+        slow = bool(mode)
+        until = None
+        # only the plain case, every day: on other days the next change may not be the next time
+        if prefs.get("scheduler_enabled") and prefs.get("scheduler_days") == 0:
+            end = "to" if slow else "from"
+            until = f"{prefs[f'schedule_{end}_hour']:02}:{prefs[f'schedule_{end}_min']:02}"
+        kind = "alt_" if slow else ""
+        # below 0 is an old way of saying none
+        down, up = (max(0, int(prefs.get(f"{kind}{way}_limit") or 0)) for way in ("dl", "up"))
+        return {"slow": slow, "down": down, "up": up, "until": until}
+
+    def set_slow(self, slow: bool) -> bool:
+        r = self._post("/api/v2/transfer/setSpeedLimitsMode", {"mode": str(int(slow))})
+        return r is not None and r.ok
