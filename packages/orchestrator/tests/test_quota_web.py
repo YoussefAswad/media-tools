@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -342,7 +343,8 @@ def test_a_mid_day_period_explains_where_the_start_day_went(client) -> None:
     _services(client).quota_periods.add(start_date="2026-09-10", start_time="14:30")
     html = client.get("/ui/net-total").text
     assert "counts toward the period before" in html
-    assert "10 Sep at 14:30" in html and "11 Sep at 00:00" in html
+    # the year is named once it is no longer the current one
+    assert re.search(r"10 Sep( 2026)? at 14:30", html) and re.search(r"11 Sep( 2026)? at 00:00", html)
 
 
 def test_a_midnight_period_says_nothing_about_split_days(client) -> None:

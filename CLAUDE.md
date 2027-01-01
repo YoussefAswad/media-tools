@@ -275,6 +275,12 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
    was later deleted as dead code and every shifted season left an empty folder. Nothing else
    cleans these up: Sonarr's `deleteEmptyFolders` is off.
 
+   **A missing `shows` rule is reported, not guessed into place.** After each Sonarr job
+   `episode_number.check` looks the episode up in TMDb by title and air date (`tmdb.api_key`) and, when
+   it is under another number, sends `episode-number` with the rule to add. It needs a clear match
+   elsewhere or a number TMDb does not have; a different title under the same number is not enough.
+   Tried on a real library of 2,239 episodes: no false alert. Specials are its weak spot.
+
 7. **GB vs GiB are different magnitudes, and both are stored as raw bytes.** `human_bytes(n, iec=)`
    formats decimal (÷1000, "GB") or binary (÷1024, "GiB"); `parse_bytes` matches the suffix. The
    Downloads UI has a per-browser toggle (`localStorage`). qBittorrent itself counts in GiB, so the

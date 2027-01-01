@@ -21,6 +21,7 @@ from mediacore.jellyfin import JellyfinClient
 from mediacore.models import ArrInstance
 from mediacore.notify import Notifier
 from mediacore.qbit import QbitClient
+from mediacore.tmdb import TmdbClient
 
 from orchestrator.alerts import AlertEngine, Channel, InAppChannel, NtfyChannel
 from orchestrator.config import OrchestratorConfig, QuotasConfig, load_orchestrator_config
@@ -67,6 +68,7 @@ class Services:
     notify: Notifications = field(init=False)
     qbit: QbitClient | None = None
     jellyfin: JellyfinClient | None = None
+    tmdb: TmdbClient | None = None
     #: every monitored source, enabled or not, each knowing its own interval.
     sources: list[MonitorSource] = field(default_factory=list)
     #: source name -> its last collection. Written only by the worker, read by the web
@@ -211,6 +213,7 @@ class Services:
             self.jellyfin = (
                 JellyfinClient.from_config(new_cfg.jellyfin) if new_cfg.jellyfin else None
             )
+            self.tmdb = TmdbClient.from_config(new_cfg.tmdb)
             # Rebuild every source against the new config, and drop the snapshot of any source
             # that is now switched off — keeping it would render stale numbers as if they were
             # live, which is exactly what the ok flag exists to prevent.
@@ -252,6 +255,7 @@ def build_services(config_path: Path) -> Services:
         wan=wan,
         qbit=qbit,
         jellyfin=jellyfin,
+        tmdb=TmdbClient.from_config(config.tmdb),
     )
     services.sources = build_sources(config.monitoring, wan=services._wan_deps())
     _backfill_game_downloads(services)

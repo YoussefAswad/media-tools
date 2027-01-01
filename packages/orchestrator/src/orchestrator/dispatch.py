@@ -18,15 +18,18 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from mediacore.arr.events import parse_event
 from mediacore.audit import FAIL, OK, SKIP, ActionRecord
 from mediacore.notify import PRIORITY_FAILURE, PRIORITY_STATUS
-from mediacore.paths import to_local
+from mediacore.paths import to_local, to_remote
 from mediacore.probe import probe as _default_probe
+from mediacore.tmdb import parse_date
 
-from orchestrator.episode_clash import clashes
+from orchestrator.episode_clash import clashes, episodes
+from orchestrator.episode_number import Mismatch, SonarrEpisode, check
 from orchestrator.runner import run_mkvprune
 from orchestrator.services import Services
 from orchestrator.steps import (
@@ -100,6 +103,7 @@ class Pipeline:
         outcome.final_local_path = ctx.local_path
         self._status_rollup(ctx, outcome)
         self._warn_clash(ctx)
+        self._warn_number(ctx)
         return outcome
 
     # --- bookkeeping the steps don't do themselves -----------------------------------
@@ -166,6 +170,64 @@ class Pipeline:
             job_id=ctx.job_id,
             path=ctx.local_path,
         )
+
+    def _warn_number(self, ctx: JobContext) -> None:
+        """Say so when TMDb has the episode under another number. Only advice: it is not worth
+        failing a finished job, and a wrong guess must not move a file."""
+        if ctx.event.app != "sonarr" or self.services.tmdb is None:
+            return
+        try:
+            result = self._check_number(ctx)
+        except Exception as exc:
+            log.warning("episode number check failed for %s: %s", ctx.local_path, type(exc).__name__)
+            return
+        if result is None:
+            return
+        name, wrong = os.path.basename(ctx.local_path), result.found
+        log.warning("%s does not match TMDb: %s", name, result)
+        if wrong is None:
+            lines = ["- TMDb does not list this number, and no episode with this title or date.",
+                     "", "TMDb may just be behind. Check again in a few days."]
+        else:
+            lines = [f"- TMDb: S{wrong.season:02}E{wrong.number:02} {wrong.title}", ""]
+            if result.by_date:
+                lines.append("Only the air date matches, not the title, so check it first.")
+            lines += (
+                [f"Rule for this show under `shows`: `{result.rule}`",
+                 "Save it in Settings, then run the episode again from the Library tab."]
+                if result.rule else ["No rule can do this one: rename the file by hand."]
+            )
+        self.services.notify.send(
+            "episode-number",
+            title=f"{ctx.event.label} - TMDb has another episode number",
+            body="\n".join([f"- file: {name}", *lines]),
+            tags=["sonarr", "warning"],
+            priority=PRIORITY_FAILURE,
+            job_id=ctx.job_id,
+            path=ctx.local_path,
+        )
+
+    def _check_number(self, ctx: JobContext) -> Mismatch | None:
+        client, instance = self.services.arr_client("sonarr"), self.services.arr_instance("sonarr")
+        info = self.services.titles.lookup(ctx.local_path)
+        series_id = ctx.event.item_id or (info.item_id if info and info.app == "sonarr" else None)
+        numbers = episodes(os.path.basename(ctx.local_path))
+        if client is None or series_id is None or not numbers:
+            return None
+        remote = str(to_remote(instance, Path(ctx.local_path))) if instance else ctx.local_path
+        linked = client.episodes_of_file(series_id, remote)  # type: ignore[attr-defined]
+        show_id = client.series(series_id).get("tmdbId")  # type: ignore[attr-defined]
+        if not linked or not show_id:
+            return None
+        listed = self.services.tmdb.episodes(show_id)  # type: ignore[union-attr]
+        if not listed:
+            return None
+        first = min(linked, key=lambda e: (e["seasonNumber"], e["episodeNumber"]))
+        want = SonarrEpisode(
+            first["seasonNumber"], first["episodeNumber"], first.get("title") or "",
+            parse_date(first.get("airDate")),
+        )
+        return check(want, min(numbers), listed)
 
     def _status_rollup(self, ctx: JobContext, outcome: DispatchOutcome) -> None:
         event = ctx.event

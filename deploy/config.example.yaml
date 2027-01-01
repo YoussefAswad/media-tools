@@ -52,6 +52,8 @@ notifications:
   job_deferred: { once_per: job }
   # a new episode has the same number as another file of the show: Jellyfin hides one of them.
   episode_clash: { once_per: job }
+  # a new episode has another number on TMDb (needs `tmdb` below): suggests the `shows` rule.
+  episode_number: { once_per: job }
   library_scan: { priority: 2 }
   quota: {}          # the household crossed a threshold of the plan's limit
   quota_person: {}   # one person's (or one pot's) quota crossed its allocation
@@ -65,6 +67,11 @@ qbit:
   base_url: http://qbittorrent:45666
   username: ${QBIT_WEBUI_USER}
   password: ${QBIT_WEBUI_PASS}
+
+# TMDb access: checks that a new episode has the number Jellyfin and Trakt know it by. A free key is
+# on themoviedb.org under Settings, API. Blank/omitted = no check.
+tmdb:
+  api_key: ${TMDB_API_KEY}
 
 # Jellyfin connection — triggers an incremental library refresh after each import.
 # Create an API key in Jellyfin → Dashboard → API Keys. Blank/omitted = refresh disabled.

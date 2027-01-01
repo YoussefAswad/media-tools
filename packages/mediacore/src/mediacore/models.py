@@ -128,6 +128,13 @@ class JellyfinConfig(BaseModel):
     path_suffix_parts: int = 3
 
 
+class TmdbConfig(BaseModel):
+    """TMDb access, used to check that a new episode has the number Jellyfin will look up."""
+
+    #: Either kind of key from themoviedb.org, Settings, API. Empty = no check.
+    api_key: str = ""
+
+
 class AuditConfig(BaseModel):
     #: Root for the SQLite db, JSONL audit files, and seasonal-shift undo files.
     state_dir: Path = Path("/state")
@@ -152,5 +159,7 @@ class CoreConfig(BaseModel):
     qbit: QbitConfig | None = None
     #: Jellyfin connection for post-import library refresh (None = refresh disabled).
     jellyfin: JellyfinConfig | None = None
+    #: TMDb access for the episode number check (None = no check).
+    tmdb: TmdbConfig | None = None
     #: Shared secret ARR must send (custom header) for webhook requests to be accepted.
     webhook_secret: str | None = None

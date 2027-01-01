@@ -570,6 +570,8 @@ class NotificationsConfig(BaseModel):
     job_deferred: NotifyRule = NotifyRule(once_per="job")
     #: A new episode has the same number as another file of the show, so Jellyfin hides one.
     episode_clash: NotifyRule = NotifyRule(once_per="job")
+    #: A new episode has a different number on TMDb, so Jellyfin shows the wrong one or none.
+    episode_number: NotifyRule = NotifyRule(once_per="job")
     #: A library scan finished (one summary for the whole walk).
     library_scan: NotifyRule = NotifyRule(priority=2)
     #: The household crossed a threshold of the plan's limit.

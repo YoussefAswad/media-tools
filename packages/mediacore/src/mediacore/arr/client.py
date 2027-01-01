@@ -113,6 +113,16 @@ class SonarrClient(ArrClient):
                 return series["id"], series["path"]
         raise ArrError(f"Series not found: {show_name}")
 
+    def series(self, series_id: int) -> dict[str, Any]:
+        return self._get(f"/api/v3/series/{series_id}")
+
+    def episodes_of_file(self, series_id: int, path: str) -> list[dict[str, Any]]:
+        """The episodes Sonarr has this file linked to, by its path as Sonarr sees it."""
+        episodes = self._get(
+            "/api/v3/episode", params={"seriesId": series_id, "includeEpisodeFile": "true"}
+        )
+        return [e for e in episodes if (e.get("episodeFile") or {}).get("path") == path]
+
     def get_episode_id(self, series_id: int, season: int, episode: int) -> int:
         episodes = self._get(
             "/api/v3/episode", params={"seriesId": series_id, "seasonNumber": season}
