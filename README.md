@@ -25,7 +25,7 @@ the pipeline for that file:
    subs, too many audio tracks).
 3. **prune** — mkvprune drops unwanted subtitle/audio tracks and re-encodes non-Dolby/DTS
    multichannel audio to AC-3; then rescan the arr.
-4. **seasonal-shift** — renumber if the show has configured offsets (Sonarr manual-import).
+4. **seasonal-shift** — give the episode TMDb's number, or the one a `shows` rule says (Sonarr manual-import).
 5. **Jellyfin refresh** — re-probe the changed item so its track list and size are not stale.
 6. **status** — post an ntfy rollup of what happened.
 

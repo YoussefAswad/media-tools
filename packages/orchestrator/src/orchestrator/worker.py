@@ -11,10 +11,19 @@ import datetime as _dt
 import logging
 import threading
 import time
+from pathlib import Path
 
 from mediacore.notify import PRIORITY_FAILURE, PRIORITY_STATUS
+from mediacore.paths import to_local
 
-from orchestrator.dispatch import ARR_EVENT, LIBRARY_SCAN, Dispatcher, InsufficientSpaceError
+from orchestrator.dispatch import (
+    ARR_EVENT,
+    LIBRARY_SCAN,
+    RERUN,
+    Dispatcher,
+    InsufficientSpaceError,
+    rerun_payload,
+)
 from orchestrator.monitor import MonitorSource, SourceSnapshot
 from orchestrator.monitor.updates import last_due, pending
 from orchestrator.queue import DEAD, PROCESSING, QUEUED
@@ -195,6 +204,7 @@ class Worker(threading.Thread):
             self._check_wan_reconcile,  # yesterday's record against the router's sampled rate
             self._check_updates,  # weekly list of containers with a newer image
             self._schedule_scan,  # weekly library scan
+            self._find_numbers,  # episodes TMDb did not have yet
         ):
             try:
                 step()
@@ -390,6 +400,39 @@ class Worker(threading.Thread):
         if not any(job.kind == LIBRARY_SCAN for job in waiting):
             q.enqueue(LIBRARY_SCAN, {"root": None, "full": False}, label="library scan")
         q.set_meta(LIBRARY_SCAN_KEY, due.date().isoformat())
+
+    def _find_numbers(self, now: _dt.datetime | None = None) -> None:
+        """Look up again the episodes TMDb could not place when they arrived. One that is there by
+        now goes through the pipeline once more, which renames it."""
+        numbering, client = self.services.numbering, self.services.arr_client("sonarr")
+        if not numbering.on or client is None:
+            return
+        waiting = numbering.waiting()
+        for key, last in numbering.due(now or _dt.datetime.now(_dt.UTC)):
+            try:
+                file = client.get_episode_file(int(key))  # type: ignore[attr-defined]
+                n = numbering.of_file(waiting[key]["series"], file["path"], []) if file else None
+            except Exception as exc:
+                log.warning("looking up episode %s again: %s", key, type(exc).__name__)
+                continue
+            if file is None or n is None:  # deleted, or joined with another episode
+                numbering.forget(key)
+                continue
+            instance = self.services.arr_instance("sonarr")
+            path = str(to_local(instance, file["path"])) if instance else file["path"]
+            if n.answer.use is not None:
+                self.services.queue.enqueue(
+                    RERUN, rerun_payload("sonarr", path, renumber=True), label=f"re-run {Path(path).name}")
+            elif last and n.answer.how == "missing":
+                self.services.notify.send(
+                    "episode-number",
+                    title=f"{n.series['title']} - episode not on TMDb",
+                    body=f"- file: {Path(path).name}\n\nTMDb still does not list it after two weeks, so it "
+                         "keeps this number. A rule under `shows` in Settings can give it another.",
+                    tags=["sonarr", "warning"],
+                    priority=PRIORITY_FAILURE,
+                    path=path,
+                )
 
     @staticmethod
     def _crossed(used: int, limit: int, pcts: list[int], already: int) -> int | None:

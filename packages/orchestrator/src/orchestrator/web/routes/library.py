@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from orchestrator.dispatch import LIBRARY_SCAN, RERUN
+from orchestrator.dispatch import LIBRARY_SCAN, RERUN, rerun_payload
 from orchestrator.library import (
     DEFAULT_SORT,
     LibraryRow,
@@ -26,24 +26,12 @@ from orchestrator.web.presenters import pager, running_row
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
-def _rerun_payload(app_name: str, path: str) -> dict:
-    """A synthetic Download event for a file already on disk — what both the per-row re-run and
-    the Library tab's bulk enqueue put on the queue. There is no arr item id, so the pipeline
-    runs quality-check + prune and skips the post-prune rescan."""
-    return {
-        "app": app_name,
-        "payload": {"eventType": "Download", "movieFile": {"path": path}}
-        if app_name == "radarr"
-        else {"eventType": "Download", "episodeFile": {"path": path}, "series": {"title": ""}},
-    }
-
-
 @router.post("/rerun")
 def rerun(request: Request, app_name: str = Form(...), path: str = Form(...)) -> Response:
     """Re-run the pipeline for a specific file (quality-check + prune; no arr rescan id)."""
     services = services_of(request)
     services.queue.enqueue(
-        RERUN, _rerun_payload(app_name, path), label=f"re-run {Path(path).name}"
+        RERUN, rerun_payload(app_name, path), label=f"re-run {Path(path).name}"
     )
     return RedirectResponse("/jobs", status_code=303)
 
@@ -206,7 +194,7 @@ def library_enqueue(
                 targets.append((row.path, row.app))
     for path, app_name in targets:
         services.queue.enqueue(
-            RERUN, _rerun_payload(app_name, path), label=f"re-run {Path(path).name}"
+            RERUN, rerun_payload(app_name, path), label=f"re-run {Path(path).name}"
         )
     services.library.mark_enqueued([p for p, _ in targets])
     return RedirectResponse("/jobs", status_code=303)

@@ -67,6 +67,13 @@ class TmdbClient:
             log.warning("TMDb %s: %s", path, type(exc).__name__)
             return None
 
+    def by_tvdb_id(self, tvdb_id: int) -> list[tuple[int, int, int]] | None:
+        """(show, season, episode) of the episodes TMDb has under TVDB's id. None = no answer."""
+        found = self._get_json(f"/3/find/{tvdb_id}", external_source="tvdb_id")
+        return None if found is None else [
+            (e["show_id"], e["season_number"], e["episode_number"]) for e in found.get("tv_episode_results") or []
+        ]
+
     def episodes(self, show_id: int) -> list[TmdbEpisode] | None:
         """Every episode of the show, specials included. None unless all seasons could be read:
         with one missing, an episode in it would look like it does not exist."""

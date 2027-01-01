@@ -38,6 +38,7 @@ from orchestrator.monitor import (
     build_sources,
 )
 from orchestrator.notifications import Notifications
+from orchestrator.numbering import Numbering
 from orchestrator.queue import JobQueue
 from orchestrator.quota import Attribution, attribute
 from orchestrator.titles import TitleIndex
@@ -69,6 +70,8 @@ class Services:
     notify: Notifications = field(init=False)
     #: what Sonarr, Radarr, qBittorrent and Jellyfin are doing right now, for the pages.
     hub: Hub = field(init=False)
+    #: which number an episode gets, for the renumber step and for every page.
+    numbering: Numbering = field(init=False)
     qbit: QbitClient | None = None
     jellyfin: JellyfinClient | None = None
     tmdb: TmdbClient | None = None
@@ -82,6 +85,7 @@ class Services:
     def __post_init__(self) -> None:
         self.titles = TitleIndex(self)
         self.notify = Notifications(self)
+        self.numbering = Numbering(self)
         self.hub = Hub(self)
 
     def _wan_deps(self) -> WanDeps:
@@ -218,6 +222,7 @@ class Services:
                 JellyfinClient.from_config(new_cfg.jellyfin) if new_cfg.jellyfin else None
             )
             self.tmdb = TmdbClient.from_config(new_cfg.tmdb)
+            self.numbering = Numbering(self)
             self.hub = Hub(self)
             # Rebuild every source against the new config, and drop the snapshot of any source
             # that is now switched off — keeping it would render stale numbers as if they were

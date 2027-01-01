@@ -79,6 +79,9 @@ apps: []
 # on themoviedb.org under Settings, API. Blank/omitted = no check.
 tmdb:
   api_key: ${TMDB_API_KEY}
+  # Give new episodes TMDb's number, found by their TVDB id, and show that number in the queue, the
+  # calendar and the jobs. Files you already have keep their names. Off = only say so.
+  renumber: false
 
 # Jellyfin connection — triggers an incremental library refresh after each import.
 # Create an API key in Jellyfin → Dashboard → API Keys. Blank/omitted = refresh disabled.
@@ -346,7 +349,8 @@ monitoring:
   # ntfy_topic: system-health  # optional override; defaults to the ntfy status topic
 
 # Episode-renumbering per-show offsets (mediacore.renumber), matched to a Sonarr series
-# by `name`. Gated by `enable_seasonal_shift` above.
+# by `name`. Gated by `enable_seasonal_shift` above. With `tmdb.renumber` on you only need one to
+# overrule TMDb: a rule always wins.
 shows: []
 #  - name: "Some Anime"
 #    path: /data/tv/Some Anime

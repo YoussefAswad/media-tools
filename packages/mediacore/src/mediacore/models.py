@@ -129,10 +129,13 @@ class JellyfinConfig(BaseModel):
 
 
 class TmdbConfig(BaseModel):
-    """TMDb access, used to check that a new episode has the number Jellyfin will look up."""
+    """TMDb access, so that an episode gets the number Jellyfin will look up."""
 
     #: Either kind of key from themoviedb.org, Settings, API. Empty = no check.
     api_key: str = ""
+    #: Name new episodes by TMDb's numbers and show those numbers everywhere. Off = only say so
+    #: when a file has another number.
+    renumber: bool = False
 
 
 class AuditConfig(BaseModel):

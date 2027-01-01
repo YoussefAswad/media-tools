@@ -57,3 +57,11 @@ def test_the_key_never_reaches_the_log(monkeypatch, caplog, key) -> None:
 def test_no_key_no_client() -> None:
     assert TmdbClient.from_config(None) is None
     assert TmdbClient.from_config(TmdbConfig()) is None
+
+
+def test_an_episode_is_found_by_its_tvdb_id(monkeypatch) -> None:
+    client = TmdbClient("k")
+    found = {"tv_episode_results": [{"show_id": 7, "season_number": 1, "episode_number": 13}]}
+    monkeypatch.setattr(client, "_get_json", lambda path, **q: found if path == "/3/find/55" else None)
+    assert client.by_tvdb_id(55) == [(7, 1, 13)]
+    assert client.by_tvdb_id(56) is None

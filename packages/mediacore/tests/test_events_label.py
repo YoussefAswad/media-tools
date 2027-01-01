@@ -10,7 +10,7 @@ from mediacore.arr.events import parse_event
 
 
 def rerun_sonarr(path: str) -> dict:
-    """Exactly what orchestrator.app._rerun_payload builds."""
+    """Exactly what orchestrator.dispatch.rerun_payload builds."""
     return {"eventType": "Download", "episodeFile": {"path": path}, "series": {"title": ""}}
 
 

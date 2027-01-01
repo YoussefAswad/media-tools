@@ -295,7 +295,15 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
    was later deleted as dead code and every shifted season left an empty folder. Nothing else
    cleans these up: Sonarr's `deleteEmptyFolders` is off.
 
-   **A missing `shows` rule is reported, not guessed into place.** After each Sonarr job
+   **Which number: `orchestrator.numbering`, the one place that decides** (`tmdb.renumber: true`). Order:
+   a `shows` rule, the episode's TVDB id looked up in TMDb (`/find`), then title or air date for regular
+   episodes without an id. The number comes from Sonarr's episode, never from the file name, so a second run
+   changes nothing. The renumber step, job names, queue and calendar all ask it; the hub writes it into
+   Sonarr's rows as `shown`. Only new imports are renamed (a library re-run is not one). Without an answer
+   the file keeps its number and the worker looks again daily for two weeks (`episode_numbers_waiting` in
+   `meta`). Specials move by id only. A number another file has is never taken.
+
+   **With `tmdb.renumber` off a missing rule is reported, not guessed into place.** After each Sonarr job
    `episode_number.check` looks the episode up in TMDb by title and air date (`tmdb.api_key`) and, when
    it is under another number, sends `episode-number` with the rule to add. It needs a clear match
    elsewhere or a number TMDb does not have; a different title under the same number is not enough.

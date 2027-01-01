@@ -13,14 +13,20 @@ from typing import Any
 from mediacore.audit import FAIL, OK, SKIP
 from mediacore.paths import to_remote
 from mediacore.renumber.executor import execute_operations
-from mediacore.renumber.models import ShowConfig
-from mediacore.renumber.planner import EPISODE_PATTERN, plan_operations
+from mediacore.renumber.models import FileOperation, ShowConfig
+from mediacore.renumber.planner import EPISODE_PATTERN, destination, plan_operations
 
+from orchestrator.episode_clash import clashes
+from orchestrator.numbering import Numbered
 from orchestrator.steps import shift_journal
 from orchestrator.steps.base import DispatchError, JobContext, StepResult
 from orchestrator.steps.shift_journal import PendingShift
 
 log = logging.getLogger(__name__)
+
+
+def _skip(why: str) -> StepResult:
+    return StepResult("seasonal-shift", "shift", SKIP, why)
 
 
 def _scan_single(file: Path):
@@ -30,7 +36,8 @@ def _scan_single(file: Path):
 
 
 class RenumberStep:
-    """Sonarr only, and only for shows with configured offsets. A failure *before* the move is
+    """Sonarr only: shows with configured offsets, and with ``tmdb.renumber`` every new episode
+    (see :mod:`orchestrator.numbering`). A failure *before* the move is
     non-fatal: it leaves a correctly pruned file under its original numbering, a worse name but
     not a broken library. After the move it fails the job, and the retry resumes at the import
     (see :mod:`orchestrator.steps.shift_journal`)."""
@@ -47,18 +54,13 @@ class RenumberStep:
             return self._finish(ctx, ctx.pending_shift)
 
         local_path = Path(ctx.local_path)
-        show = self._matching_show(ctx, ctx.event.title, local_path)
-        if show is None:
-            return StepResult("seasonal-shift", "shift", SKIP, "no offset config for show")
-        if not EPISODE_PATTERN.match(local_path.name):
-            return StepResult("seasonal-shift", "shift", SKIP, "filename not SxxExx")
         shift: PendingShift | None = None
         try:
-            ops = plan_operations(show, lambda _p: _scan_single(local_path))
-            if not ops:
-                return StepResult("seasonal-shift", "shift", SKIP, "no offset for this season")
-            op = ops[0]
-            series_id = self._series_id(ctx, local_path)
+            op = self._by_number(ctx, ctx.numbered, local_path) if ctx.numbered else self._by_rule(ctx, local_path)
+            if isinstance(op, StepResult):
+                return op
+            ops = [op]
+            series_id = ctx.numbered.series["id"] if ctx.numbered else self._series_id(ctx, local_path)
             if series_id is None and ctx.services.arr_client("sonarr") is not None:
                 # Moving it anyway would leave Sonarr pointing at a file that is gone, so it
                 # marks the episode missing and grabs it again.
@@ -89,7 +91,43 @@ class RenumberStep:
                 shift_journal.clear(state_dir, shift)
             log.warning("seasonal-shift failed for %s: %s", local_path, exc)
             return StepResult("seasonal-shift", "shift", FAIL, error=str(exc))
+        if ctx.numbered is not None:
+            ctx.services.numbering.settled(ctx.numbered)
         return self._finish(ctx, shift)
+
+    def _by_rule(self, ctx: JobContext, path: Path) -> FileOperation | StepResult:
+        """The number in the file's name, moved by the show's offsets."""
+        show = self._matching_show(ctx, ctx.event.title, path)
+        if show is None:
+            return _skip("no offset config for show")
+        if not EPISODE_PATTERN.match(path.name):
+            return _skip("filename not SxxExx")
+        ops = plan_operations(show, lambda _p: _scan_single(path))
+        return ops[0] if ops else _skip("no offset for this season")
+
+    def _by_number(self, ctx: JobContext, n: Numbered, path: Path) -> FileOperation | StepResult:
+        """The number of the episode itself, so it does not matter what the file is called now and
+        a second run has nothing left to do."""
+        numbering, answer = ctx.services.numbering, n.answer
+        match, folder = EPISODE_PATTERN.match(path.name), numbering.folder(n.series)
+        if match is None or folder is None:
+            return _skip("filename not SxxExx")
+        new = ctx.event.item_id is not None or ctx.event.raw.get("renumber")
+        if answer.use is None:
+            if new:
+                numbering.wait(n)
+            return _skip("TMDb does not have this episode yet")
+        if (int(match[2]), int(match[3])) == answer.use:
+            numbering.settled(n)
+            return _skip("has the right number")
+        if not new and answer.how != "rule":
+            return _skip("only new episodes are renumbered")
+        target = destination(folder, match, *answer.use)
+        if taken := [p.name for p in clashes(target) if p != path]:
+            return StepResult("seasonal-shift", "shift", FAIL, error=(
+                f"{path.name} should be S{answer.use[0]:02}E{answer.use[1]:02}, "
+                f"but that number is taken by {', '.join(taken)}. Nothing was renamed."))
+        return FileOperation(source=path, destination=target, season=answer.own[0], episode=answer.own[1])
 
     def _finish(self, ctx: JobContext, shift: PendingShift) -> StepResult:
         """Tell Sonarr where the moved file is, then drop the note.

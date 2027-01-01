@@ -376,10 +376,10 @@ def _shift_setup(tmp_path, monkeypatch, *, series_path: str | None = None):
 
 def _rerun(services, src):
     """What the Library tab enqueues for a file already on disk: no series title, no id."""
-    from orchestrator.web.routes.library import _rerun_payload
+    from orchestrator.dispatch import rerun_payload
 
     disp = Dispatcher(services, probe_fn=lambda p: None, prune_runner=lambda a, **k: None)
-    outcome = disp.dispatch("jrerun", _rerun_payload("sonarr", str(src)))
+    outcome = disp.dispatch("jrerun", rerun_payload("sonarr", str(src)))
     return next(s for s in outcome.steps if s.tool == "seasonal-shift")
 
 
@@ -1054,10 +1054,10 @@ def test_same_filesystem_scratch_is_checked_once(tmp_path, monkeypatch):
 
 
 def _shift_job(services, job_id, src):
-    from orchestrator.web.routes.library import _rerun_payload
+    from orchestrator.dispatch import rerun_payload
 
     disp = Dispatcher(services, probe_fn=lambda p: None, prune_runner=lambda a, **k: None)
-    outcome = disp.dispatch(job_id, _rerun_payload("sonarr", str(src)))
+    outcome = disp.dispatch(job_id, rerun_payload("sonarr", str(src)))
     return outcome, next(s for s in outcome.steps if s.tool == "seasonal-shift")
 
 

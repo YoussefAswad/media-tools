@@ -145,6 +145,9 @@ class SonarrClient(ArrClient):
     def episodes(self, series_id: int, season: int) -> list[dict[str, Any]]:
         return self._get("/api/v3/episode", params={"seriesId": series_id, "seasonNumber": season}) or []
 
+    def episode(self, episode_id: int) -> dict[str, Any]:
+        return self._get(f"/api/v3/episode/{episode_id}")
+
     def episodes_of_file(self, series_id: int, path: str) -> list[dict[str, Any]]:
         """The episodes Sonarr has this file linked to, by its path as Sonarr sees it."""
         episodes = self._get(

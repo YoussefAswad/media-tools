@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +30,8 @@ from mediacore.probe import probe as _default_probe
 from mediacore.tmdb import parse_date
 
 from orchestrator.episode_clash import clashes, episodes
-from orchestrator.episode_number import Mismatch, SonarrEpisode, check
+from orchestrator.episode_number import Mismatch, SonarrEpisode, check, rule_for, same_title
+from orchestrator.numbering import Numbered
 from orchestrator.runner import run_mkvprune
 from orchestrator.services import Services
 from orchestrator.steps import (
@@ -62,7 +64,18 @@ __all__ = [
     "InsufficientSpaceError",
     "Pipeline",
     "StepResult",
+    "rerun_payload",
 ]
+
+
+def rerun_payload(app_name: str, path: str, *, renumber: bool = False) -> dict:
+    """A synthetic Download event for a file already on disk. It has no arr item id, so the
+    pipeline skips the post-prune rescan. ``renumber`` also lets it take the number TMDb has by
+    now: a re-run for another reason leaves the name of a file you already have alone."""
+    if app_name == "radarr":
+        return {"app": app_name, "payload": {"eventType": "Download", "movieFile": {"path": path}}}
+    return {"app": app_name, "payload": {
+        "eventType": "Download", "episodeFile": {"path": path}, "series": {"title": ""}, "renumber": renumber}}
 
 
 @dataclass
@@ -174,10 +187,10 @@ class Pipeline:
     def _warn_number(self, ctx: JobContext) -> None:
         """Say so when TMDb has the episode under another number. Only advice: it is not worth
         failing a finished job, and a wrong guess must not move a file."""
-        if ctx.event.app != "sonarr" or self.services.tmdb is None:
+        if ctx.event.app != "sonarr" or (self.services.tmdb is None and ctx.numbered is None):
             return
         try:
-            result = self._check_number(ctx)
+            result = self._mismatch(ctx, ctx.numbered) if ctx.numbered else self._check_number(ctx)
         except Exception as exc:
             log.warning("episode number check failed for %s: %s", ctx.local_path, type(exc).__name__)
             return
@@ -206,6 +219,19 @@ class Pipeline:
             job_id=ctx.job_id,
             path=ctx.local_path,
         )
+
+    def _mismatch(self, ctx: JobContext, n: Numbered) -> Mismatch | None:
+        """What the renumber step left for a person to decide. Nothing for an episode TMDb does not
+        have yet: that one is looked up again every day."""
+        answer, mine = n.answer, episodes(os.path.basename(ctx.local_path))
+        if answer.how == "rule" or not mine or any(
+                r.tool == "seasonal-shift" and r.result == FAIL for r in ctx.results):
+            return None
+        found = answer.found
+        if found is None or answer.how in ("down", "unsure") or (found.season, found.number) in mine:
+            return None
+        want = SonarrEpisode(*answer.own, n.episode.get("title") or "", parse_date(n.episode.get("airDate")))
+        return Mismatch(found, rule_for(want, found), answer.how == "guess" and not same_title(want.title, found.title))
 
     def _check_number(self, ctx: JobContext) -> Mismatch | None:
         client, instance = self.services.arr_client("sonarr"), self.services.arr_instance("sonarr")
@@ -325,7 +351,33 @@ class Dispatcher:
             steps=tuple(s.name for s in pipeline.steps),
             pending_shift=pending,
         )
+        if event.app == "sonarr" and self.services.numbering.on and pending is None:
+            ctx.numbered = self._number(ctx)
+            self._relabel(ctx)
         return pipeline.run(ctx, set_step=set_step)
+
+    def _number(self, ctx: JobContext) -> Numbered | None:
+        instance, event = self.services.arr_instance("sonarr"), ctx.event
+        info = self.services.titles.lookup(ctx.local_path) if event.item_id is None else None
+        series_id = event.item_id or (info.item_id if info and info.app == "sonarr" else None)
+        if series_id is None:
+            return None
+        remote = str(to_remote(instance, Path(ctx.local_path))) if instance else ctx.local_path
+        try:
+            return self.services.numbering.of_file(series_id, remote, event.raw.get("episodes") or [])
+        except Exception as exc:
+            log.warning("episode number of %s: %s", ctx.local_path, type(exc).__name__)
+            return None
+
+    def _relabel(self, ctx: JobContext) -> None:
+        """Call the job by the number the file gets, on the pages and in the notifications."""
+        if ctx.numbered is None or ctx.numbered.answer.use is None or not ctx.event.title:
+            return
+        season, number = ctx.numbered.answer.use
+        label = re.sub(r"S\d{2,}E\d{2,}$", f"S{season:02}E{number:02}", ctx.event.label)
+        if label != ctx.event.label:
+            ctx.event.label = label
+            self.services.queue.set_label(ctx.job_id, label)
 
     # --- the library scan ------------------------------------------------------------
     def _library_scan(

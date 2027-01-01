@@ -128,7 +128,7 @@ class _Kept:
 class Hub:
     def __init__(self, services: Services) -> None:
         self.services = services
-        self._queues = {a: _Kept(15, lambda a=a: self._client(a).queue()) for a in APPS}
+        self._queues = {a: _Kept(15, lambda a=a: self._read_queue(a)) for a in APPS}
         self._torrents = _Kept(3, self._read_torrents)
         self._playing = _Kept(5, self._read_playing)
         self._coming = {"sonarr": _Kept(900, self._read_shows), "radarr": _Kept(900, self._read_movies)}
@@ -150,6 +150,12 @@ class Hub:
             kept.forget()
 
     # --- downloads -------------------------------------------------------------------
+    def _read_queue(self, app: str) -> list[dict]:
+        rows = self._client(app).queue()
+        if app == "sonarr":
+            self.services.numbering.put_on([r for r in rows if r.get("episode") and r.get("series")])
+        return rows
+
     def _read_torrents(self) -> dict[str, dict] | None:
         qbit = self.services.qbit
         return qbit.torrents() if qbit else None
@@ -191,7 +197,7 @@ class Hub:
         client, today = self._client("sonarr"), _dt.datetime.now(_dt.UTC).date()
         rows = client.calendar(
             (today - _dt.timedelta(days=1)).isoformat(), (today + _dt.timedelta(days=400)).isoformat())
-        return shows_ahead(rows, client.titles(), client.episodes)
+        return shows_ahead(rows, client.titles(), client.episodes, self.services.numbering.put_on)
 
     def _read_movies(self) -> list[Upcoming]:
         return movies_ahead(self._client("radarr").titles(), _dt.datetime.now(_dt.UTC).date())
@@ -211,6 +217,8 @@ class Hub:
     def _read_week(self, app: str, start: _dt.date) -> list[Release]:
         first, last = start - _dt.timedelta(days=1), start + _dt.timedelta(days=8)
         rows = self._client(app).calendar(first.isoformat(), last.isoformat(), every=True)
+        if app == "sonarr":
+            self.services.numbering.put_on([r for r in rows if r.get("series")])
         make = episode_release if app == "sonarr" else movie_release
         return [r for row in rows if (r := make(row))]
 
@@ -333,10 +341,24 @@ def _queue_title(app: str, rows: list[dict]) -> str:
     name = (first.get("series") or {}).get("title")
     if not name:
         return first.get("title") or "An episode"
-    seasons = sorted({r.get("seasonNumber") or 0 for r in rows})
+    numbers = sorted(_number(r) for r in rows)
+    seasons = sorted({season for season, _ in numbers})
     if len(rows) == 1:
-        return f"{name} S{seasons[0]:02}E{(first.get('episode') or {}).get('episodeNumber') or 0:02}"
+        return f"{name} {_code(numbers[0])}"
+    if len(seasons) == 1 and any(_number(r)[0] != r.get("seasonNumber") for r in rows):
+        # a season of TVDB inside a longer one of TMDb: the season alone would say too much
+        return f"{name} {_code(numbers[0])}-E{numbers[-1][1]:02}"
     return f"{name} " + (f"S{seasons[0]:02}" if len(seasons) == 1 else f"S{seasons[0]:02}-S{seasons[-1]:02}")
+
+
+def _number(row: dict) -> tuple[int, int]:
+    """The number to show for an episode or a queue entry: what Numbering found, else Sonarr's."""
+    episode = row.get("episode") or row
+    return row.get("shown") or (row.get("seasonNumber") or 0, episode.get("episodeNumber") or 0)
+
+
+def _code(number: tuple[int, int]) -> str:
+    return f"S{number[0]:02}E{number[1]:02}"
 
 
 def _movie_title(movie: dict) -> str:
@@ -352,21 +374,24 @@ def _instant(text: str | None) -> _dt.datetime | None:
     return when if when.tzinfo else when.replace(tzinfo=_dt.UTC)
 
 
+def next_missing(calendar: list[dict]) -> list[dict]:
+    """The next episode of each show that is not there yet, soonest first."""
+    nearest: dict[int, dict] = {}
+    for e in sorted(calendar, key=lambda e: e.get("airDateUtc") or "9"):
+        if not e.get("hasFile") and _instant(e.get("airDateUtc")) is not None:
+            nearest.setdefault(e["seriesId"], e)
+    return list(nearest.values())
+
+
 def shows_ahead(
-    calendar: list[dict], series: list[dict], episodes: Callable[[int, int], list[dict]]
+    calendar: list[dict], series: list[dict], episodes: Callable[[int, int], list[dict]],
+    put_on: Callable[[list[dict]], Any] = lambda rows: None,
 ) -> list[Upcoming]:
     """The next missing episode of each show, then the monitored seasons nobody has dated yet.
 
     Sonarr's season numbers leave out episodes that are not monitored, so an old season nobody wants
     looks undated too. The episodes themselves settle it."""
-    nearest: dict[int, Upcoming] = {}
-    for e in sorted(calendar, key=lambda e: e.get("airDateUtc") or "9"):
-        when = _instant(e.get("airDateUtc"))
-        if e.get("hasFile") or when is None or e["seriesId"] in nearest:
-            continue
-        name = (e.get("series") or {}).get("title") or "A show"
-        nearest[e["seriesId"]] = Upcoming(
-            "sonarr", e["seriesId"], f"{name} S{e['seasonNumber']:02}E{e['episodeNumber']:02}", when)
+    dated = next_missing(calendar)
     undated = []
     for s in series:
         if not s.get("monitored"):
@@ -379,8 +404,20 @@ def shows_ahead(
                 continue
             found = episodes(s["id"], number)
             if any(e.get("monitored") for e in found) and not any(e.get("airDateUtc") for e in found):
-                undated.append(Upcoming("sonarr", s["id"], f"{s['title']} S{number:02}", None))
-    return [*nearest.values(), *undated]
+                first = min(found, key=lambda e: e.get("episodeNumber") or 0)
+                undated.append((number, first | {"series": s, "seriesId": s["id"]}))
+    # all at once, so they are looked up side by side
+    put_on([e for e in (*dated, *(e for _, e in undated)) if e.get("series")])
+    out = [
+        Upcoming("sonarr", e["seriesId"], f"{(e.get('series') or {}).get('title') or 'A show'} {_code(_number(e))}",
+                 _instant(e["airDateUtc"]))
+        for e in dated
+    ]
+    for number, e in undated:
+        season, episode = e.get("shown") or (number, 1)
+        text = f"S{season:02}" if episode <= 1 or season == number else _code((season, episode))
+        out.append(Upcoming("sonarr", e["seriesId"], f"{e['series']['title']} {text}", None))
+    return out
 
 
 _RELEASES = (("digitalRelease", "Out to stream or buy"), ("physicalRelease", "Out on disc"),
@@ -405,7 +442,7 @@ def episode_release(e: dict) -> Release | None:
     if when is None or not (e.get("hasFile") or e.get("monitored")):
         return None
     name = (e.get("series") or {}).get("title") or "A show"
-    return Release("sonarr", e["seriesId"], f"{name} S{e['seasonNumber']:02}E{e['episodeNumber']:02}",
+    return Release("sonarr", e["seriesId"], f"{name} {_code(_number(e))}",
                    when, True, "", bool(e.get("hasFile")))
 
 

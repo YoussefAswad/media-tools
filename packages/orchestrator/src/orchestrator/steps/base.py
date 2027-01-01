@@ -14,6 +14,7 @@ from typing import Protocol
 from mediacore.arr.events import ArrEvent
 from mediacore.probe import ProbeResult
 
+from orchestrator.numbering import Numbered
 from orchestrator.runner import PruneResult
 from orchestrator.services import Services
 from orchestrator.steps.shift_journal import PendingShift
@@ -71,6 +72,10 @@ class JobContext:
     #: A renumber an earlier run moved on disk but never got Sonarr to confirm. ``local_path``
     #: already points at the moved file; the renumber step only has the import left to do.
     pending_shift: PendingShift | None = None
+
+    #: The file's episode and the number it should have. None when TMDb's numbers are not used, or
+    #: when Sonarr could not say which one episode this is.
+    numbered: Numbered | None = None
 
     def ran(self, tool: str) -> bool:
         """Whether a step with this ``tool`` name completed (ok or skip) earlier in this job."""

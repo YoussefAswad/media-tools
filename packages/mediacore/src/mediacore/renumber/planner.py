@@ -12,6 +12,15 @@ from mediacore.renumber.models import FileOperation, ShowConfig
 EPISODE_PATTERN = re.compile(r"(.+) - [Ss](\d{2})[Ee](\d{2})( - .*)?\.(.+)")
 
 
+def destination(folder: Path, match: re.Match[str], season: int, episode: int) -> Path:
+    """Where the matched file belongs in the show's ``folder`` under another number."""
+    show_name, _, _, title, ext = match.groups()
+    # the title group is " - <title>"; drop only that separator, a title can start with a dash
+    title = title.removeprefix(" - ").strip() if title else ""
+    name = f"{show_name} - S{season:02d}E{episode:02d}{f' - {title}' if title else ''}.{ext}"
+    return folder / ("Specials" if season == 0 else f"Season {season}") / name
+
+
 def plan_operations(
     show: ShowConfig,
     scanner: Callable[[Path], Iterable[tuple[Path, re.Match[str]]]],
@@ -21,10 +30,7 @@ def plan_operations(
 
     for file, match in scanner(show.path):
 
-        show_name, season, episode, ep_name_raw, ext = match.groups()
-
-        season_int: int = int(season)
-        episode_int: int = int(episode)
+        season_int, episode_int = int(match[2]), int(match[3])
 
         if season_int == 0:
             if episode_int not in show.specials:
@@ -40,24 +46,10 @@ def plan_operations(
             if new_episode < 1:
                 continue
 
-        # ep_name_raw is the regex group " - <title>"; drop that leading separator (not
-        # arbitrary space/dash chars, which would corrupt a title that itself starts with one).
-        episode_name: str | None = ep_name_raw.removeprefix(" - ").strip() if ep_name_raw else None
-
-        if episode_name:
-            new_name: str = (
-                f"{show_name} - S{new_season:02d}E{new_episode:02d} - {episode_name}.{ext}"
-            )
-        else:
-            new_name = f"{show_name} - S{new_season:02d}E{new_episode:02d}.{ext}"
-
-        new_dir: Path = show.path / ("Specials" if new_season == 0 else f"Season {new_season}")
-        new_path: Path = new_dir / new_name
-
         operations.append(
             FileOperation(
                 source=file,
-                destination=new_path,
+                destination=destination(show.path, match, new_season, new_episode),
                 season=season_int,
                 episode=episode_int,
             )

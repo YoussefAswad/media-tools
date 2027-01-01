@@ -194,6 +194,11 @@ class JobQueue:
                 self.db.execute("SELECT * FROM jobs WHERE id=?", (row["id"],)).fetchone()
             )
 
+    def set_label(self, job_id: str, label: str) -> None:
+        with self._lock:
+            self.db.execute("UPDATE jobs SET label=? WHERE id=?", (label, job_id))
+            self.db.commit()
+
     def set_step(self, job_id: str, step: str | None) -> None:
         with self._lock:
             # a new step resets any progress from the previous one
