@@ -113,6 +113,20 @@ class SmartSource(BaseModel):
     interval_s: int = 900
 
 
+class BackupsSource(BaseModel):
+    """Age and upload size of the backups, from a report file the backup job writes. The backups
+    themselves are never opened. The format is described in ``monitor/backups.py``."""
+
+    enabled: bool = False
+    #: the report, one JSON line per backup per night.
+    report: Path = Path("/backup-report/nightly.jsonl")
+    #: a backup older than this many hours is too old. Leave room for a slow upload: the report is
+    #: only written once a night's uploads are finished.
+    max_age_h: int = Field(default=36, ge=1)
+    #: how often the report is read (seconds).
+    interval_s: int = 300
+
+
 class RouterSource(BaseModel):
     """Per-device WAN usage read from the router's own statistics table.
 
@@ -216,6 +230,10 @@ class MonitoringConfig(BaseModel):
     smart_alert: AlertRule = AlertRule(sustain_s=0, clear_s=0, cooldown_s=86400)
     #: sustained high drive temperature (°C).
     smart_temp_alert: AlertRule = AlertRule(warn=50, crit=60, sustain_s=900, clear_s=900)
+    #: age and upload size of the backups.
+    backups: BackupsSource = BackupsSource()
+    #: a backup that is too old, or no report at all: at once, then a daily reminder.
+    backup_alert: AlertRule = AlertRule(sustain_s=0, clear_s=0, cooldown_s=86400)
     #: ntfy topic override for monitoring alerts (defaults to the status topic when unset).
     ntfy_topic: str | None = None
 

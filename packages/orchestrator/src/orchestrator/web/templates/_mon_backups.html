@@ -1,0 +1,21 @@
+{% from "_source_state.html" import panel %}
+{% from "_net_parts.html" import day_chart with context %}
+{% set off %}Backups are not being watched. Enable <code>monitoring.backups</code> in Settings.{% endset %}
+{% set unreachable %}The backup report cannot be read. Check
+  <code>monitoring.backups.report</code>.{% endset %}
+{% call panel(enabled, status, off, unreachable, collecting_msg="Reading the report…") %}
+<ul class="rows">
+  {% for r in rows %}
+  <li><div class="line"><span class="name">{{ r.name }}</span>{% if r.offsite %}<span class="muted nowrap">{{ r.uploaded|size }} uploaded</span>{% endif %}</div>
+    {% for p in r.places %}<div class="line"><span class="muted">{{ p.where }}</span><span class="nowrap"><i class="dot {{ 'fail' if p.old else 'ok' }}"></i>{{ 'Too old, ' if p.old }}{{ p.when }}</span></div>{% endfor %}
+  </li>
+  {% endfor %}
+</ul>
+<p>Uploaded {{ last }}: <strong>{{ last_total|size }}</strong>{% if days > 1 %} <span class="muted">({{ month|size }} in {{ days }} days)</span>{% endif %}</p>
+{% if chart %}{{ day_chart(chart, none) }}{% endif %}
+{% for title, items in biggest if items %}
+<details class="fold" data-key="biggest-{{ loop.index }}"><summary>{{ title }}</summary>
+  <dl class="facts">{% for i in items %}<div><dt title="{{ i.path }}">{{ i.name }} ({{ i.backup }})</dt><dd>about {{ i.bytes|size }}</dd></div>{% endfor %}</dl>
+</details>
+{% endfor %}
+{% endcall %}

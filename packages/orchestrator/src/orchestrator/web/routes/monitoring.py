@@ -11,7 +11,7 @@ from orchestrator.monitor import read_disk
 from orchestrator.monitor.wan import paused_until
 from orchestrator.util import human_bytes, human_uptime, humanize_days
 from orchestrator.web.deps import page, partial, require_ui_auth, services_of
-from orchestrator.web.localtime import local, viewer_zone, when_label
+from orchestrator.web.localtime import day_label, local, viewer_zone, when_label
 from orchestrator.web.presenters import (
     DISK_TONE,
     EVENT_TONE,
@@ -110,6 +110,46 @@ def ui_mon_smart(request: Request) -> HTMLResponse:
         })
     ctx = {"rows": rows, "enabled": services.source_enabled("smart"), "status": smart.ok}
     return partial(request, "_mon_smart.html", ctx)
+
+
+@router.get("/ui/mon-backups", response_class=HTMLResponse)
+def ui_mon_backups(request: Request) -> HTMLResponse:
+    services, tz = services_of(request), viewer_zone(request)
+    snap = services.snapshot("backups")
+    report, ctx = snap.data, {}
+    if report is not None:
+        last = report.last_day
+        start = last - _dt.timedelta(days=29)
+        days = [last - _dt.timedelta(days=n) for n in range(min(29, (last - min(report.days)).days), -1, -1)]
+        most = max(report.days.get(d, 0) for d in days)
+        bars = [{"day": day_label(d), "bytes": report.days.get(d, 0), "over": False,
+                 "height": 100 * report.days.get(d, 0) / most if most else 0} for d in days]
+        ctx = {
+            "rows": [{
+                "name": b.name.capitalize(), "uploaded": b.uploaded, "offsite": "offsite" in b.made,
+                "places": [{"where": where, "old": place in b.old,
+                            "when": when_label(b.made[place].isoformat(), tz)}
+                           for place, where in (("local", "Here"), ("offsite", "Off-site"))
+                           if place in b.made],
+            } for b in report.backups],
+            "last": day_label(last), "last_total": report.days[last],
+            "month": sum(report.days.get(d, 0) for d in days),
+            # a chart of one or two nights says nothing
+            "chart": {"bars": bars, "weekly": False,
+                      "busiest": max(bars, key=lambda b: b["bytes"])} if len(bars) > 2 else None,
+            "days": len(bars),
+            "biggest": [(title, _biggest(report, since)) for title, since in (
+                ("Biggest that night", last), (f"Biggest in {len(bars)} days", start),
+            ) if since == last or len(bars) > 1],
+        }
+    return partial(request, "_mon_backups.html", {
+        "enabled": services.source_enabled("backups"), "status": snap.ok, **ctx,
+    })
+
+
+def _biggest(report, since: _dt.date) -> list[dict]:
+    return [{"name": folder.rstrip("/").rsplit("/", 1)[-1], "path": folder, "backup": name, "bytes": size}
+            for name, folder, size in report.biggest(since)]
 
 
 @router.get("/ui/mon-containers", response_class=HTMLResponse)

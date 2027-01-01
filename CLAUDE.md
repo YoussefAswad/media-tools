@@ -309,6 +309,9 @@ filters, and queueing any subset of it is a separate click that enqueues the sam
     **Old samples become hourly rows.** `metrics` holds every reading for `monitoring.raw_days`,
     `metrics_hourly` (avg, max, n) the rest of `retention_days`. A check done by hand on an older
     day therefore sums `avg * n` from `metrics_hourly`.
+    **The `backups` source reads a file, not a client.** The backup job writes a line per backup per
+    night (format in `monitor/backups.py`), so no backup password is needed here. Uploads are per
+    day in the zone of the report; the split over folders is an estimate.
     **Adding a source** = one class in `orchestrator/monitor/`, one entry in `build_sources()`,
     one config block, one partial. Hard-won gotchas when extending it:
     - **A container's `/proc` describes the host, its `/sys/class/net` does not.** CPU, memory,

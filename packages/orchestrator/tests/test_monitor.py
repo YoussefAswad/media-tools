@@ -270,11 +270,12 @@ def test_build_sources_lists_every_source_enabled_or_not() -> None:
     from orchestrator.monitor import build_sources
 
     names = [s.name for s in build_sources(_mon())]
-    assert names == ["disk", "docker", "system", "smart", "wan", "updates"]
+    assert names == ["disk", "docker", "system", "smart", "wan", "updates", "backups"]
 
 
 def test_only_configured_sources_report_enabled() -> None:
     from orchestrator.config import (
+        BackupsSource,
         DockerSource,
         RouterSource,
         SmartSource,
@@ -286,7 +287,7 @@ def test_only_configured_sources_report_enabled() -> None:
     off = {s.name: s.enabled for s in build_sources(_mon())}
     assert off == {
         "disk": True, "docker": False, "system": False, "smart": False, "wan": False,
-        "updates": False,
+        "updates": False, "backups": False,
     }
 
     on = {
@@ -294,7 +295,7 @@ def test_only_configured_sources_report_enabled() -> None:
         for s in build_sources(
             _mon(
                 docker=DockerSource(enabled=True),
-                updates=UpdatesSource(enabled=True),
+                updates=UpdatesSource(enabled=True), backups=BackupsSource(enabled=True),
                 system=SystemSource(enabled=True),
                 smart=SmartSource(enabled=True),
                 router=RouterSource(enabled=True, password="pw"),

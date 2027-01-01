@@ -104,6 +104,35 @@ def test_mon_partials_render(client) -> None:
     assert events.status_code == 200 and "No alerts so far" in events.text
 
 
+def test_backups_card(client, tmp_path) -> None:
+    from orchestrator.config import BackupsSource
+    from orchestrator.monitor import BackupMonitor, SourceSnapshot
+
+    assert "monitoring.backups" in client.get("/ui/mon-backups").text  # off: how to enable it
+
+    services = client.app.state.services
+    report = tmp_path / "nightly.jsonl"
+    mon = services.config.monitoring.model_copy(
+        update={"backups": BackupsSource(enabled=True, report=report)})
+    services.sources = [BackupMonitor(mon)]
+
+    def show(*lines: str) -> str:
+        report.write_text("\n".join(lines))
+        data = services.sources[0].collect()[2]
+        services.snapshots["backups"] = SourceSnapshot(data=data, ok=data is not None)
+        return client.get("/ui/mon-backups").text
+
+    line = ('{"at": "2026-01-0%d", "name": "photos", "local": "2026-01-01T03:00:00+02:00",'
+            ' "offsite": "", "uploaded": %d, "folders": {"/data/<b>holiday": 1}}')
+    one = show(line % (3, 5_000_000))
+    assert "Photos" in one and "Too old" in one and "Off-site" not in one
+    assert "&lt;b&gt;holiday" in one and "<b>holiday" not in one
+    assert 'class="days"' not in one  # one night is no chart
+    assert 'class="days"' in show(line % (1, 0), line % (3, 5_000_000))
+    assert "photos too old" in client.get("/ui/ov-server").text
+    assert "cannot be read" in show("")
+
+
 def test_webhook_download_enqueues(client) -> None:
     r = client.post(
         "/arr/radarr",

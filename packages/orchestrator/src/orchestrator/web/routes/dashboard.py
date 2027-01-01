@@ -191,6 +191,12 @@ def ui_ov_server(request: Request) -> HTMLResponse:
         rows.append(_source_row(
             "Drives", smart.ok, f"{', '.join(bad)} failing" if bad else "All healthy",
             "fail" if bad else "ok"))
+    backups = services.snapshot("backups")
+    if services.source_enabled("backups"):
+        old = [b.name for b in backups.data.backups if b.old] if backups.data else []
+        rows.append(_source_row(
+            "Backups", backups.ok, f"{', '.join(old)} too old" if old else "Up to date",
+            "fail" if old else "ok"))
     return partial(request, "_ov_server.html", {"rows": rows})
 
 

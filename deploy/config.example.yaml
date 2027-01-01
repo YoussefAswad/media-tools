@@ -321,6 +321,12 @@ monitoring:
     crit: 60
     sustain_s: 900
     clear_s: 900
+  # Age and upload size of your backups, from a file your backup job writes: one JSON line per backup
+  # per night. The format is at the top of monitor/backups.py. Alerts when one gets too old.
+  backups:
+    enabled: false
+    report: /backup-report/nightly.jsonl
+    max_age_h: 36              # leave room for the upload: the report comes after it
   # ntfy_topic: system-health  # optional override; defaults to the ntfy status topic
 
 # Episode-renumbering per-show offsets (mediacore.renumber), matched to a Sonarr series

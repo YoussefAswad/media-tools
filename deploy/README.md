@@ -79,6 +79,7 @@ unreachable the tab shows a hint and the worker keeps running.
 | **Updates** | same as Containers, plus `updates.enabled` | which containers have a newer image for their tag; weekly ntfy message (`notifications.updates`). Reports only, never installs. Private images show as unchecked |
 | **System** (CPU/RAM/temps/net) | nothing; for network also `- /sys:/hostsys:ro` and `system.sys_path: /hostsys` | reads `/proc` and `/sys`. A container only sees its own network interface in its own `/sys`, so without the mount network shows 0. |
 | **Drives (SMART)** | a **Scrutiny** sidecar (`SYS_RAWIO`/`SYS_ADMIN` + disk devices) | reads Scrutiny's API — the collector holds the raw device access. USB-bridge drives often don't expose SMART. |
+| **Backups** | a read-only mount of the folder your backup job writes its report to | one JSON line per backup per night: age, bytes uploaded, new data per folder. The format is at the top of `monitor/backups.py`. The backups themselves are never opened, so no password is needed. |
 
 Alert rules debounce (`sustain_s`), apply recovery hysteresis (`clear_s`), de-dupe, and throttle
 reminders (`cooldown_s`); **thresholds are host-specific — calibrate against real readings** (e.g.
