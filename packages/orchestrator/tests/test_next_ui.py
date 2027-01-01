@@ -59,3 +59,14 @@ def test_a_refused_form_says_why_to_the_app(client) -> None:  # noqa: F811
         assert client.post(url, data=form, follow_redirects=False).headers["location"].startswith("/internet?error=")
     r = client.post("/config", data={"raw": "web: ["}, headers=DATA)
     assert r.status_code == 400 and r.json()["error"]
+
+
+def test_a_pull_asks_everything_again_and_names_the_installed_app(client, tmp_path, monkeypatch) -> None:  # noqa: F811
+    asked = client.arrs["sonarr"].asked
+    client.get("/ui/queue", headers=DATA)
+    assert client.post("/refresh", headers=DATA).json() == {"app": None}
+    client.get("/ui/queue", headers=DATA)
+    assert client.arrs["sonarr"].asked == asked + 2
+    (tmp_path / "index.html").write_text('<script src="/next-assets/index-Ab1.js"></script>')
+    monkeypatch.setattr(deps, "NEXT_DIR", tmp_path)
+    assert client.post("/refresh", headers=DATA).json() == {"app": "/next-assets/index-Ab1.js"}

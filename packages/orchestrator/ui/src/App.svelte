@@ -6,6 +6,7 @@
   import { moving, net, note, Panel } from "./lib/api.svelte.js";
   import Icon from "./lib/Icon.svelte";
   import { open, PAGES, shown, surface, visit, visited, wentOn } from "./lib/sheet.svelte.js";
+  import Pull from "./lib/Pull.svelte";
   import Sheet from "./lib/Sheet.svelte";
   import { isCalm, ms, SPRING } from "./lib/util.js";
   import Activity from "./pages/Activity.svelte";
@@ -111,7 +112,7 @@
 
 <div class="pages" bind:this={row} onscroll={scrolled} inert={!!now || !!over}>
   {#each TABS as [id, name, Page], i (id)}
-    <section aria-label={name} inert={i !== settled}>
+    <section class="page" aria-label={name} inert={i !== settled}>
       <main><Page on={i === settled && !over} {apps} {changed} aim={aim?.tab === i ? aim : null} /></main>
     </section>
   {/each}
@@ -119,7 +120,7 @@
 
 {#each stack as p (p.id)}
   {@const Page = OVER[p.id]}
-  <section class="over" in:come out:part style:z-index={p.depth} inert={!!now || p !== over}>
+  <section class="page over" in:come out:part style:z-index={p.depth} inert={!!now || p !== over}>
     <main><Page on={p === over} /></main>
   </section>
 {/each}
@@ -131,16 +132,18 @@
   {/each}
 </nav>
 
+<Pull off={!!now} />
+
 {#if !net.ok}<p class="off" transition:fly={{ y: -50, duration: ms(300) }}>Not connected. This is how things were last time.</p>{/if}
 <div role="status">{#if note.text}<p class="note" class:bad={note.bad} transition:fly={{ y: 40, duration: ms(260) }}>{note.text}</p>{/if}</div>
 
 {#if now}
-  {#key now}<Sheet it={now} apps={apps.data?.rows} ondone={() => changed++} />{/key}
+  {#key now}<Sheet it={now} ondone={() => changed++} />{/key}
 {/if}
 
 <style>
   .pages { display: flex; height: 100%; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: none; }
-  section { flex: 0 0 100%; height: 100%; overflow: hidden auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; contain: strict; }
+  section { flex: 0 0 100%; height: 100%; overflow: hidden auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: none; contain: strict; }
   .over { position: fixed; inset: 0; background: var(--bg); will-change: transform; }
   main { max-width: 1100px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) 12px calc(110px + env(safe-area-inset-bottom)); }
   nav { position: fixed; z-index: 10; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr);

@@ -2,7 +2,7 @@
   // One week at a time. Swipe it or use the arrows; the weeks on both sides are fetched ahead.
   import { tick, untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { read } from "./api.svelte.js";
+  import { read, whenPulled } from "./api.svelte.js";
   import Icon from "./Icon.svelte";
   import Row from "./Row.svelte";
   import { open } from "./sheet.svelte.js";
@@ -48,6 +48,8 @@
     on;
     untrack(() => show(week?.cells[0].date ?? ""));
   });
+
+  $effect(() => on && whenPulled(() => { kept.clear(); return show(week?.cells[0].date ?? ""); }));
 
   // each week by itself: as one wide strip Firefox would not give them to the graphics chip
   const at = (px) => ({ transform: `translateX(${px}px)` });
@@ -120,7 +122,7 @@
       <h3>{day?.heading}</h3>
       {#each day?.rows ?? [] as r, i (r.title + i)}
         <Row picture={r.picture} title={r.title} side={r.time} dot={r.have} text={[r.what, r.state].filter(Boolean).join(". ")}
-          onopen={(img) => open("title", { title: r.title, picture: r.picture, lines: [[day.heading, r.time].filter(Boolean).join(", "), [r.what, r.state].filter(Boolean).join(". ")] }, img)} />
+          onopen={(img) => open("title", { title: r.title, picture: r.picture, links: r.links, lines: [[day.heading, r.time].filter(Boolean).join(", "), [r.what, r.state].filter(Boolean).join(". ")] }, img)} />
       {:else}
         <p class="muted">Nothing on this day.</p>
       {/each}

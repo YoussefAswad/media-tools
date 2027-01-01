@@ -21,7 +21,7 @@
   const server = new Panel("/ui/ov-server", 30);
   $effect(() => { changed; return keep([worker, attention, working, downloading, coming, recent, watching, apps, internet, server], on); });
 
-  const title = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, lines: [r.when, r.away] }, img);
+  const title = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, lines: [r.when, r.away] }, img);
   const job = (r, img) => open("job", { id: r.id, title: r.label, picture: r.picture, text: r.text }, img);
   const retry = async (id) => { if (await act(`/jobs/${id}/retry`)) { attention.load(); working.load(); } };
   const first = $derived(coming.data?.rows[0]);

@@ -7,9 +7,10 @@
   import Bar from "./Bar.svelte";
   import Form from "./Form.svelte";
   import { close, open } from "./sheet.svelte.js";
+  import Sites from "./Sites.svelte";
   import { ms, SPRING } from "./util.js";
 
-  let { it, apps = [], ondone } = $props();
+  let { it, ondone } = $props();
   // kept as they were: while the sheet leaves, `it` is already gone
   const was = untrack(() => it);
   const kind = was.kind, about = was.props, from = was.from;
@@ -89,8 +90,6 @@
     if (pull > 130 || (pull > 20 && speed > 0.5)) close();
     else pull = 0;
   }
-  const arr = $derived(about.picture?.split("/")[2]);
-  const link = $derived(apps.find((a) => a.name.toLowerCase() === arr));
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && close()} />
@@ -143,8 +142,8 @@
   {:else if kind === "form"}<Form {about} />
   {:else if kind === "facts"}
     <div class="scroll"><dl>{#each about.facts as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl><p class="muted path">{about.path}</p></div>
-  {:else if link}
-    <div class="btns"><a class="btn plain" href={link.url} target="_blank" rel="noopener">Open {link.name}</a></div>
+  {:else if about.links?.length}
+    <Sites links={about.links} />
   {/if}
 </div>
 

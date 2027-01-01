@@ -14,13 +14,15 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mediacore.arr.client import client_for
 from mediacore.arr.events import parse_event
 from mediacore.paths import to_local
+
+from orchestrator.links import ids_of
 
 if TYPE_CHECKING:
     from orchestrator.queue import Job
@@ -72,6 +74,8 @@ class Upcoming:
     #: False when only the day is known, which is then the same day in every zone
     timed: bool = True
     what: str = ""
+    #: what its links to other sites are made from
+    ids: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,7 @@ class Release:
     timed: bool
     what: str
     have: bool
+    ids: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -147,6 +152,12 @@ class Hub:
     def refresh(self) -> None:
         """Read the queue again on the next question, after something was changed in it."""
         for kept in (*self._queues.values(), self._torrents):
+            kept.forget()
+
+    def start_over(self) -> None:
+        """Somebody asked for the newest: read everything again on the next question."""
+        self.refresh()
+        for kept in (*self._coming.values(), *list(self._weeks.values()), self._playing):
             kept.forget()
 
     # --- downloads -------------------------------------------------------------------
@@ -410,13 +421,13 @@ def shows_ahead(
     put_on([e for e in (*dated, *(e for _, e in undated)) if e.get("series")])
     out = [
         Upcoming("sonarr", e["seriesId"], f"{(e.get('series') or {}).get('title') or 'A show'} {_code(_number(e))}",
-                 _instant(e["airDateUtc"]))
+                 _instant(e["airDateUtc"]), ids=ids_of(e.get("series") or {}, e))
         for e in dated
     ]
     for number, e in undated:
         season, episode = e.get("shown") or (number, 1)
         text = f"S{season:02}" if episode <= 1 or season == number else _code((season, episode))
-        out.append(Upcoming("sonarr", e["seriesId"], f"{e['series']['title']} {text}", None))
+        out.append(Upcoming("sonarr", e["seriesId"], f"{e['series']['title']} {text}", None, ids=ids_of(e["series"])))
     return out
 
 
@@ -432,7 +443,7 @@ def movies_ahead(movies: list[dict], today: _dt.date) -> list[Upcoming]:
             continue
         dates = [(d, what) for key, what in _RELEASES if (d := _instant(m.get(key))) and d.date() >= today]
         when, what = min(dates, default=(None, "In cinemas now" if m.get("status") == "inCinemas" else ""))
-        out.append(Upcoming("radarr", m["id"], _movie_title(m), when, timed=False, what=what))
+        out.append(Upcoming("radarr", m["id"], _movie_title(m), when, timed=False, what=what, ids=ids_of(m)))
     return out
 
 
@@ -443,7 +454,7 @@ def episode_release(e: dict) -> Release | None:
         return None
     name = (e.get("series") or {}).get("title") or "A show"
     return Release("sonarr", e["seriesId"], f"{name} {_code(_number(e))}",
-                   when, True, "", bool(e.get("hasFile")))
+                   when, True, "", bool(e.get("hasFile")), ids_of(e.get("series") or {}, e))
 
 
 def movie_release(m: dict) -> Release | None:
@@ -451,7 +462,7 @@ def movie_release(m: dict) -> Release | None:
     dated = next(((d, what) for key, what in _RELEASES if (d := _instant(m.get(key)))), None)
     if dated is None or not (m.get("hasFile") or m.get("monitored")):
         return None
-    return Release("radarr", m["id"], _movie_title(m), dated[0], False, dated[1], bool(m.get("hasFile")))
+    return Release("radarr", m["id"], _movie_title(m), dated[0], False, dated[1], bool(m.get("hasFile")), ids_of(m))
 
 
 def _watching(session: dict) -> Watching:

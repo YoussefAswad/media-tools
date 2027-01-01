@@ -170,7 +170,8 @@ class Numbering:
 
     # --- showing ---------------------------------------------------------------------
     def put_on(self, rows: list[dict[str, Any]], *, series: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        """Write the number to show into each of Sonarr's rows, as ``shown``. Rows are episodes, or
+        """Write the number to show into each of Sonarr's rows, as ``shown``, and as ``placed``
+        whether TMDb has the episode under it. Rows are episodes, or
         queue entries that hold one. Never raises: without an answer a row shows Sonarr's number."""
         if not self.on or not rows:
             return rows
@@ -178,7 +179,7 @@ class Numbering:
         def one(row: dict[str, Any]) -> None:
             try:
                 show, episode = series or row["series"], row.get("episode") or row
-                row["shown"] = self._shown(show, episode)
+                row["shown"], row["placed"] = self._shown(show, episode)
             except Exception as exc:
                 log.warning("episode number of %s: %s", row.get("title"), type(exc).__name__)
 
@@ -192,19 +193,20 @@ class Numbering:
             list(pool.map(one, rest))
         return rows
 
-    def _shown(self, series: dict[str, Any], episode: dict[str, Any]) -> tuple[int, int]:
+    def _shown(self, series: dict[str, Any], episode: dict[str, Any]) -> tuple[tuple[int, int], bool]:
         key = ("shown", episode.get("id"), episode.get("title"), episode.get("airDate"),
                episode["seasonNumber"], episode["episodeNumber"])
-        until, number = self._kept.get(key, (0.0, None))
+        until, kept = self._kept.get(key, (0.0, None))
         if time.monotonic() < until:
-            return number
+            return kept
         answer = self.resolve(series, episode, certain=False)
         keep = _DOWN_S if answer.how == "down" else _KNOWN_S if answer.use else _UNKNOWN_S
         # a special found by its title is not sure enough to move a file, but better than nothing
         special = answer.how == "guess" and answer.found and same_title(episode.get("title") or "", answer.found.title)
         number = (answer.found.season, answer.found.number) if special and answer.found else answer.shown
-        self._kept[key] = (time.monotonic() + keep, number)
-        return number
+        kept = (number, bool(special) or (answer.use is not None and answer.how != "rule"))
+        self._kept[key] = (time.monotonic() + keep, kept)
+        return kept
 
     # --- one file --------------------------------------------------------------------
     def of_file(self, series_id: int, remote_path: str, known: list[dict[str, Any]]) -> Numbered | None:

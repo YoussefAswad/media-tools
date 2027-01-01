@@ -228,4 +228,4 @@ def test_a_tmdb_that_is_down_is_not_asked_for_every_row(tmp_path) -> None:
     tmdb = Tmdb(listed=None)
     rows = [_ep(1, n, "x", series=SERIES | {"tmdbId": n}, seriesId=5) for n in range(1, 40)]
     _numbering(tmp_path, tmdb).put_on(rows)
-    assert len(tmdb.asked) < 20 and rows[3]["shown"] == (1, 4)
+    assert len(tmdb.asked) < 20 and rows[3]["shown"] == (1, 4) and not rows[3]["placed"]

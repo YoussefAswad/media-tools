@@ -14,7 +14,7 @@
   let app = $state("");
   $effect(() => keep([all], on));
   const only = (rows) => (rows ?? []).filter((r) => !app || appOf(r.picture) === app);
-  const details = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, lines: [r.when || r.what || "No date yet", r.away] }, img);
+  const details = (r, img) => open("title", { title: r.title, picture: r.picture, banner: r.banner, links: r.links, lines: [r.when || r.what || "No date yet", r.away] }, img);
 </script>
 
 <Head title="Coming up" back />

@@ -115,6 +115,27 @@ export class Panel {
   }
 }
 
+// how to read again what is on the page being looked at
+const live = new Set();
+/** Something typed that a reload would lose. */
+export const unsaved = { is: false };
+/** Also do this when the page is pulled down. Returns how to stop. */
+export function whenPulled(again) {
+  live.add(again);
+  return () => live.delete(again);
+}
+
+/** Read everything on this page again, and load the app itself again when a newer one is installed. */
+export async function refresh() {
+  const r = await send("/refresh");
+  const app = r?.ok ? (await r.json()).app : null;
+  if (app && import.meta.env.PROD && app !== new URL(import.meta.url).pathname && !unsaved.is) {
+    location.reload();
+    return new Promise(() => {});
+  }
+  if (r) await Promise.all([...live].map((again) => again()));
+}
+
 /** Keep panels current while their page is the one being looked at. Use inside $effect. The other
     pages ask once, when there is time, so that there is nothing left to draw when they slide in. */
 export function keep(panels, on) {
@@ -128,7 +149,9 @@ export function keep(panels, on) {
   const timers = panels.map((p) => setInterval(() => document.hidden || ask(p), p.seconds * 1000));
   const back = () => document.hidden || panels.forEach(ask);
   document.addEventListener("visibilitychange", back);
+  const stop = whenPulled(() => Promise.all(panels.map((p) => p.hold?.() || p.load())));
   return () => {
+    stop();
     timers.forEach(clearInterval);
     document.removeEventListener("visibilitychange", back);
   };

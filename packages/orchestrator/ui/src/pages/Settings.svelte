@@ -4,7 +4,7 @@
 
 <script>
   import { onMount } from "svelte";
-  import { act, forget, keep, Panel, read, say, send } from "../lib/api.svelte.js";
+  import { act, forget, keep, Panel, read, say, send, unsaved, whenPulled } from "../lib/api.svelte.js";
   import Colours from "../lib/Colours.svelte";
   import Fold from "../lib/Fold.svelte";
   import Head from "../lib/Head.svelte";
@@ -22,16 +22,19 @@
   let back = $state();
 
   // not a Panel: those keep a copy on the device, and this file is not for that
-  onMount(async () => {
+  async function load() {
     try {
       const d = JSON.parse(await read("/config"));
       saved = d.raw;
       text = draft ?? d.raw;
       login = d.login;
       ready = true;
-    } catch { trouble = true; }
-  });
-  $effect(() => { if (ready) draft = text === saved ? null : text; });
+      trouble = false;
+    } catch { trouble = !ready; }
+  }
+  onMount(load);
+  $effect(() => on && whenPulled(() => draft === null && load()));
+  $effect(() => { if (ready) { draft = text === saved ? null : text; unsaved.is = draft !== null; } });
 
   async function save() {
     busy = true;

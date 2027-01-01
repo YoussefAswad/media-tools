@@ -5,11 +5,14 @@ routes as data, so nothing here knows about jobs or downloads. Source: ``package
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+import re
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from orchestrator.web.deps import require_ui_auth
+from orchestrator.web import deps
+from orchestrator.web.deps import require_ui_auth, services_of
 
 router = APIRouter(dependencies=[Depends(require_ui_auth)])
 
@@ -24,6 +27,16 @@ class Assets(StaticFiles):
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
+
+
+@router.post("/refresh")
+def refresh(request: Request) -> dict[str, str | None]:
+    """Someone pulled the page down: nothing kept is good enough now. Says which app is installed, so
+    that one left open since an update can load the new one."""
+    services_of(request).hub.start_over()
+    index = deps.NEXT_DIR / "index.html"
+    script = re.search(r'/next-assets/[^"]+\.js', index.read_text()) if index.is_file() else None
+    return {"app": script[0] if script else None}
 
 
 @router.get("/next")

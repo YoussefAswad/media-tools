@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 
 from orchestrator.hub import APPS, Download, Release, Upcoming, picture_url
+from orchestrator.links import links
 from orchestrator.services import Services
 from orchestrator.util import human_bytes
 from orchestrator.web.deps import back, page, partial, require_ui_auth, services_of
@@ -150,6 +151,11 @@ def queue_replace(request: Request, infohash: str) -> Response:
 
 
 # --- coming up -------------------------------------------------------------------------
+def _links(services: Services, row: Upcoming | Release) -> list[tuple[str, str]]:
+    home = next((a.url for a in services.config.apps if a.name.lower() == row.app), None)
+    return links(row.app, row.ids, home)
+
+
 def away(days: int) -> str:
     if days <= 1:
         return ("today", "tomorrow")[max(0, days)]
@@ -179,7 +185,8 @@ def _coming_row(u: Upcoming, tz: ZoneInfo, now: _dt.datetime) -> dict | None:
 
 def _coming(request: Request, app: str | None = None) -> tuple[list[dict], list[dict]]:
     tz, now = viewer_zone(request), _dt.datetime.now(_dt.UTC)
-    rows = [r for u in services_of(request).hub.upcoming() if app not in APPS or u.app == app
+    services = services_of(request)
+    rows = [r | {"links": _links(services, u)} for u in services.hub.upcoming() if app not in APPS or u.app == app
             if (r := _coming_row(u, tz, now))]
     return [r for r in rows if r["when"]], [r for r in rows if not r["when"]]
 
@@ -257,6 +264,7 @@ def ui_calendar(request: Request, week: str | None = None, app: str | None = Non
         "lists": [{"date": d.isoformat(), "heading": f"{d:%A} {d.day} {d:%B}", "rows": [{
             "title": r.title, "picture": picture_url(r.app, r.item_id),
             "time": f"{r.when.astimezone(tz):%H:%M}" if r.timed else "", "have": r.have, "what": r.what,
+            "links": _links(services, r),
             "state": "In your library" if r.have else
             "Not out yet" if (r.when > now if r.timed else d > today) else "Not in your library",
         } for r in rows]} for d, rows in days.items()],
