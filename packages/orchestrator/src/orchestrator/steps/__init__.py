@@ -7,8 +7,9 @@ list rather than spread through a dispatch function:
    is deleted before anyone looks.
 2. **quality-check** and 3. **prune** on the stable freshly-imported path, before anything moves
    it. Prune replaces in place (or remuxes to a sibling .mkv and reports the new path).
-4. **renumber** after prune, so it moves a file that is already in its final form.
-5. **jellyfin** last, once the file has stopped changing.
+4. **default-tracks** after prune, which carries the release's own flags over.
+5. **renumber** after both, so it moves a file that is already in its final form.
+6. **jellyfin** last, once the file has stopped changing.
 
 Adding a step means writing one class and adding it here. The framework owns timing, the audit
 record, the per-action ntfy ping, and following a ``StepResult.new_path``.
@@ -23,6 +24,7 @@ from orchestrator.steps.base import (
     Step,
     StepResult,
 )
+from orchestrator.steps.default_tracks import DefaultTracksStep
 from orchestrator.steps.jellyfin import JellyfinStep
 from orchestrator.steps.ledger import LedgerStep
 from orchestrator.steps.prune import PruneStep
@@ -35,6 +37,7 @@ STEP_TYPES: dict[str, type] = {
     "ledger": LedgerStep,
     "quality-check": QualityStep,
     "prune": PruneStep,
+    "default-tracks": DefaultTracksStep,
     "seasonal-shift": RenumberStep,
     "jellyfin": JellyfinStep,
 }
@@ -53,6 +56,7 @@ def default_pipeline() -> list[Step]:
 
 __all__ = [
     "STEP_TYPES",
+    "DefaultTracksStep",
     "DispatchError",
     "InsufficientSpaceError",
     "JellyfinStep",

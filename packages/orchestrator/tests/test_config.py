@@ -21,7 +21,7 @@ def _cfg(text: str) -> OrchestratorConfig:
 def test_the_default_pipeline_is_the_documented_order() -> None:
     cfg = OrchestratorConfig()
     assert cfg.pipeline.steps == [
-        "ledger", "quality-check", "prune", "seasonal-shift", "jellyfin"
+        "ledger", "quality-check", "prune", "default-tracks", "seasonal-shift", "jellyfin"
     ]
 
 
@@ -60,7 +60,7 @@ def test_a_new_style_section_wins_over_a_legacy_key() -> None:
 def test_a_legacy_enable_flag_removes_its_step_from_the_pipeline() -> None:
     """`enable_prune: false` used to be the switch; membership of pipeline.steps is now."""
     cfg = _cfg("enable_prune: false\nenable_ledger: false\n")
-    assert cfg.pipeline.steps == ["quality-check", "seasonal-shift", "jellyfin"]
+    assert cfg.pipeline.steps == ["quality-check", "default-tracks", "seasonal-shift", "jellyfin"]
     assert [s.name for s in build_pipeline(cfg.pipeline.steps)] == cfg.pipeline.steps
 
 

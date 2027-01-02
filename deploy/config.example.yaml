@@ -124,6 +124,13 @@ policy:
   # For titles whose production origin isn't the audio you want — Star Wars: Visions is an
   # English-original Lucasfilm production whose Japanese track is the authentic one.
   audio_original_overrides: {}
+  # Which tracks a new file starts with. Off = whatever the release had. On = audio in the original
+  # language, and the full subtitle in the first of these languages (not signs-only, commentary,
+  # SDH or dub-only ones while there is something better). Only flags change, nothing is removed.
+  default_tracks: false
+  default_subtitle_langs: [eng, ara]
+  default_subtitle_honorifics: false   # of two full ones, prefer the one with -san, -senpai
+  default_audio_overrides: {}          # titles to start dubbed, e.g. {"Some Anime": [eng]}
   # audio_original_overrides:
   #   "Star Wars: Visions": [jpn]
   subtitle_keep_langs: [eng, en, ara, ar]
@@ -161,7 +168,7 @@ web:
 # recorded even if a later step fails, prune before seasonal-shift so the rename moves a file
 # that is already in its final form. Drop a name to switch that step off.
 pipeline:
-  steps: [ledger, quality-check, prune, seasonal-shift, jellyfin]
+  steps: [ledger, quality-check, prune, default-tracks, seasonal-shift, jellyfin]
   mkvprune_executable: mkvprune
   # scratch_dir: /scratch        # stage mkvprune's temp mux here instead of beside the source.
                                  # Must be writable by this container's UID and bind-mounted in.

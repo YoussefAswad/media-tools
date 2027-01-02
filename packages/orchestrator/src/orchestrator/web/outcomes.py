@@ -28,6 +28,7 @@ STEP_WORDS = {
     "ledger": "Recording the download",
     "quality-check": "Checking the tracks",
     "prune": "Cleaning up the file",
+    "default-tracks": "Choosing the audio and subtitles",
     "seasonal-shift": "Renumbering the episode",
     "jellyfin": "Updating Jellyfin",
     "scan": "Scanning the library",
@@ -40,6 +41,7 @@ TOOL_WORDS = {
     "ledger": "Download record",
     "quality-check": "Track check",
     "mkvprune": "File clean-up",
+    "default-tracks": "Default tracks",
     "seasonal-shift": "Episode number",
     "jellyfin": "Jellyfin",
     "library": "Library scan",
@@ -55,6 +57,7 @@ _DETAILS = {
     "TMDb does not have this episode yet": "TMDb does not have it yet, looking again tomorrow",
     "only new episodes are renumbered": "TMDb has another number, but only new files are renamed",
     "no findings": "No problems found",
+    "already starts with the right tracks": "Already starts with the right tracks",
     "torrent not found in qBittorrent": "The download was no longer in qBittorrent",
     "library scan triggered (item not found)": "Asked Jellyfin to look for new files",
 }
@@ -130,6 +133,13 @@ def _shift(detail: str) -> list[str]:
     return [f"renumbered to {numbers[0]}" if numbers else "renumbered"]
 
 
+def _starts(detail: str) -> list[str]:
+    """"start with jpn audio; start with eng subtitles" -> "starts with Japanese audio", ..."""
+    return [re.sub(r"\b[a-z]{3}(?= (?:audio|subtitles)$)", lambda m: LANGUAGES.get(m[0], m[0]),
+                   part.replace("start ", "starts ", 1))
+            for part in detail.split("; ") if part]
+
+
 def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -143,6 +153,8 @@ def step_text(action: Mapping) -> str:
         return _DETAILS[detail]
     if action["result"] == "ok" and action["tool"] == "mkvprune":
         return _sentence(", ".join(_prune(detail))) or "Done"
+    if action["result"] == "ok" and action["tool"] == "default-tracks":
+        return _sentence(", ".join(_starts(detail)))
     if action["result"] == "ok" and action["tool"] == "seasonal-shift":
         return _sentence(", ".join(_shift(detail)))
     if detail.startswith("findings: "):
@@ -177,6 +189,8 @@ def outcome(actions: Iterable[Mapping]) -> tuple[str, bool]:
             continue
         if a["tool"] == "mkvprune":
             done += _prune(_detail(a))
+        elif a["tool"] == "default-tracks":
+            done += _starts(_detail(a))
         elif a["tool"] == "seasonal-shift":
             done += _shift(_detail(a))
         elif a["tool"] == "library":

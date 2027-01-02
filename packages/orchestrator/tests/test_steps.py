@@ -57,6 +57,7 @@ def test_the_default_pipeline_is_the_documented_order(tmp_path) -> None:
         "ledger",
         "quality-check",
         "prune",
+        "default-tracks",
         "seasonal-shift",
         "jellyfin",
     ]

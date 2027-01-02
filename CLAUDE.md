@@ -55,10 +55,14 @@ The pipeline is an ordered **registry of steps** (`orchestrator/steps/`), run by
    if a later step fails or the torrent is later deleted. Idempotent upsert by infohash.
 2. **quality-check** (`mediacore.policy`) — probe + findings → ntfy.
 3. **prune** (mkvprune) — replaces the file in place; streams live progress into the job row.
-4. **seasonal-shift** (`mediacore.renumber`) — moves/re-imports (Sonarr only); runs AFTER prune so it operates on a stable
+4. **default-tracks** (`mediacore.policy.defaults`, off unless `policy.default_tracks`) — sets which
+   audio and subtitle the file starts with, in place with mkvpropedit. AFTER prune, which carries
+   the release's own flags over. A file still hardlinked to its download gets its own copy first,
+   because an in-place edit would change the bytes being seeded.
+5. **seasonal-shift** (`mediacore.renumber`) — moves/re-imports (Sonarr only); runs AFTER prune so it operates on a stable
    path.
-5. **Jellyfin refresh** — best-effort, after prune ran (ok or skip).
-6. **status rollup** — ntfy.
+6. **Jellyfin refresh** — best-effort, after prune ran (ok or skip).
+7. **status rollup** — ntfy.
 
 **Adding a pipeline step** = one class in `orchestrator/steps/`, one entry in
 `steps.STEP_TYPES`, and its name in `pipeline.steps` in the config. A step implements `name`, `silent`, `applies(ctx)` and `run(ctx)`

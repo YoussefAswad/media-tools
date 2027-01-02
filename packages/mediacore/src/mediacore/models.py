@@ -104,6 +104,20 @@ class PolicyConfig(BaseModel):
     #: so the library stays pure-MKV. The usual subtitle/audio policies still apply on top.
     remux_to_mkv: bool = False
 
+    # --- which tracks a file starts with -----------------------------------------------
+    #: Set the default audio and subtitle of every new file, instead of keeping the release's own
+    #: choice: the original language (an ``audio_original_overrides`` entry counts as one), with
+    #: the full subtitle in the first of ``default_subtitle_langs``. Only flags change.
+    default_tracks: bool = False
+    #: Titles to start in another language than the original, e.g. a show you watch dubbed:
+    #: ``{"Some Anime": [eng]}``.
+    default_audio_overrides: dict[str, list[str]] = Field(default_factory=dict)
+    #: Languages for the default subtitle, best first. Signs-only, commentary, hearing-impaired
+    #: and dub-only subtitles are used only when there is nothing better.
+    default_subtitle_langs: list[str] = Field(default_factory=lambda: ["eng", "ara"])
+    #: Of two full subtitles, prefer the one that keeps honorifics (-san, -senpai).
+    default_subtitle_honorifics: bool = False
+
 
 class QbitConfig(BaseModel):
     """qBittorrent WebUI connection, used to snapshot per-download bandwidth at import."""

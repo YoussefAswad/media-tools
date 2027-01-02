@@ -499,7 +499,9 @@ class PipelineConfig(BaseModel):
     """
 
     steps: list[str] = Field(
-        default_factory=lambda: ["ledger", "quality-check", "prune", "seasonal-shift", "jellyfin"]
+        default_factory=lambda: [
+            "ledger", "quality-check", "prune", "default-tracks", "seasonal-shift", "jellyfin"
+        ]
     )
     #: path to the mkvprune executable (on PATH by default in the container image).
     mkvprune_executable: str = "mkvprune"
